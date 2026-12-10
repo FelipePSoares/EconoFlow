@@ -1,0 +1,32 @@
+diff --git a/node_modules/detox/src/artifacts/utils/temporaryPath.js b/node_modules/detox/src/artifacts/utils/temporaryPath.js
+index faca7ff..9fab8fc 100644
+--- a/node_modules/detox/src/artifacts/utils/temporaryPath.js
++++ b/node_modules/detox/src/artifacts/utils/temporaryPath.js
+@@ -9,7 +9,7 @@ const tempfile = require('../../utils/tempfile');
+ 
+ 
+ const globSync = glob.sync;
+-const globAsync = promisify(glob);
++const globAsync = glob.glob;
+ const getRoot = _.once(() => path.dirname(tempfile()));
+ 
+ function createGlobber(ext) {
+diff --git a/node_modules/detox/src/logger/utils/streams/DetoxJSONLParser.js b/node_modules/detox/src/logger/utils/streams/DetoxJSONLParser.js
+index d947432..a19475f 100644
+--- a/node_modules/detox/src/logger/utils/streams/DetoxJSONLParser.js
++++ b/node_modules/detox/src/logger/utils/streams/DetoxJSONLParser.js
+@@ -1,4 +1,4 @@
+-const JsonlParser = require('stream-json/jsonl/Parser');
++const jsonlParser = require('stream-json/jsonl/parser.js').default;
+ 
+ const { through } = require('./transformers');
+ 
+@@ -10,7 +10,7 @@ class DetoxJSONLParser {
+   createTransformer() {
+     const log = this._log;
+     const readable = through();
+-    const writable = JsonlParser.make({ checkErrors: true })
++    const writable = jsonlParser.asStream()
+       .on('error', (err) => {
+         /* istanbul ignore else */
+         if (err instanceof SyntaxError) {

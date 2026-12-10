@@ -5,3 +5,7 @@
 # and the container would fail at start-up with a message that has nothing to do with the
 # script ("not found" pointing at the shebang).
 docker/*.sh text eol=lf
+
+# patch-package diffs are applied verbatim against files inside node_modules. A CRLF checkout
+# on Windows would not match the LF context in the installed package, so keep LF everywhere.
+*/patches/*.patch text eol=lf

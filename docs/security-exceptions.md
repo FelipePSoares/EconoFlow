@@ -12,38 +12,52 @@ inside this repository.
 
 ## Accepted advisories
 
-Every row below was re-checked against the GitHub Advisory Database and against the
-lock files on 2026-12-10, after the consolidated dependency sweep that replaced the
-grouped Dependabot pull requests.
+**None.** As of 2026-12-10 `npm audit` reports zero advisories at every severity in
+both lock files. The last row (GHSA-vfj7-8cjw-p6xm, the withdrawn `braces` advisory)
+stopped being reported when the withdrawal reached the registry feed, so it was
+deleted rather than left behind as stale documentation.
 
-| GHSA | Severity | Packages | Reason it cannot be patched here |
-|------|----------|----------|----------------------------------|
-| GHSA-vfj7-8cjw-p6xm | high | braces, @angular/build, chokidar, micromatch, jest-editor-support, jest-message-util, @jest/console, @jest/test-result, karma, karma-jasmine, karma-jasmine-html-reporter | `braces@3.0.3` (published 2024-05-21) is the newest release on npm and the advisory covers `<= 3.0.3` with no patched version published. Both lock files resolve that exact version, and it reaches them only through build and test tooling (`karma` → `chokidar`/`micromatch`, and the `@angular/build` watcher) as a devDependency; application code never processes brace patterns. GitHub withdrew this advisory on 2026-10-23, but it is still reported by `npm audit`, so the row has to stay until the withdrawal reaches the registry feed `npm audit` reads. |
-| GHSA-c6wh-w8c3-cv3g | moderate | glob, @angular/build, karma, karma-jasmine, karma-jasmine-html-reporter, rimraf, test-exclude, babel-plugin-istanbul, jest-editor-support, jest-snapshot, @jest/transform | The mobile lock file is on `glob@15.0.3`; the client cannot move off `glob@7.2.3`. Karma 6.4.4 (`lib/file-list.js`) constructs `new (require('glob').Glob)(pattern, { sync: true })` and reads `.found` / `.statCache`, and the patched line replaced that synchronous class API with `globSync`/iteration, so pinning `14.0.6` or newer makes `ng test` resolve no file at all. The vulnerable copy is reachable only from the Karma builder and the Jest coverage chain, never from application code, and every pattern it sees is repository-controlled (`angular.json`/`tsconfig.spec.json`), not user input. Removable when the suite moves to the `@angular/build:unit-test` builder (Vitest runner, already shipped in `@angular/build` 22.3) or Karma is dropped. |
-| GHSA-528h-pc64-c93x | moderate | stream-json, detox, bunyamin, jest-environment-emit | `stream-json` 3.6.0+, the first patched line, is ESM-only and renamed its entry points: `stream-json/jsonl/Parser` became `jsonl/parser.js` and `streamers/StreamArray.js` became `streamers/stream-array.js`. Detox 20.51.4 (`DetoxJSONLParser`) and `bunyamin` (through `jest-environment-emit`) `require()` the old CommonJS paths, so the pin throws `ERR_MODULE_NOT_FOUND` as soon as Detox loads. `stream-json` is a devDependency of the Detox e2e harness and application code never imports it. Removable when Detox ships a release built against `stream-json` 3. |
-| GHSA-hqr4-qq8f-hg3x | moderate | stream-json, detox, bunyamin, jest-environment-emit | Same package, same ESM/entry-point incompatibility as GHSA-528h-pc64-c93x, and unresolved for the same reason. Removable with the same Detox upgrade. |
-| GHSA-mjw6-4jj6-33hc | moderate | stream-json, detox, bunyamin, jest-environment-emit | Same package, same ESM/entry-point incompatibility as GHSA-528h-pc64-c93x, and unresolved for the same reason. Removable with the same Detox upgrade. |
-| GHSA-4x64-245j-54h4 | moderate | css-what, css-select, react-native-svg, react-native-qrcode-svg | The mobile lock file resolves `css-what@6.2.2` under `react-native-svg@15.16.1` → `css-select@5.2.2`. The only patched release, `css-what@8.1.0`, is ESM-only while `css-select@5` is CommonJS and destructures `parse`/`SelectorType` out of `require('css-what')`, so forcing it breaks SVG rendering (the QR codes go through `react-native-svg`). `easyfinance.client` did move to `8.1.0` because `beasties` consumes the ESM build. The advisories need attacker-controlled selector text; this app never parses SVG or CSS from the network — React Native SVG only reads the QR markup the app generates itself. Removable when `react-native-svg` upgrades to `css-select` 7. |
-| GHSA-2xp8-p559-r942 | moderate | css-what, css-select, react-native-svg, react-native-qrcode-svg | Same package and the same ESM-only patched release as GHSA-4x64-245j-54h4, so it is accepted for the same reason and removed by the same upgrade. |
-| GHSA-9j36-46c5-8qff | moderate | css-what, css-select, react-native-svg, react-native-qrcode-svg | Same package and the same ESM-only patched release as GHSA-4x64-245j-54h4, so it is accepted for the same reason and removed by the same upgrade. |
+The table format is kept here for the next advisory that genuinely cannot be patched
+from inside this repository: `| GHSA | Severity | Packages | Reason |`, one row per
+advisory. Only the GHSA column, the severity column and the comma-separated package
+column are parsed; the last column is human-readable rationale.
 
-Only the GHSA column, the severity column and the comma-separated package column
-are parsed; the last column is human-readable rationale. Carriers (`karma`,
-`detox`, `bunyamin`, `@angular/build`, `react-native-svg`, `react-native-qrcode-svg`)
-are named because they appear in the `npm audit` trace, not because they carry an
-advisory of their own.
+## Compatibility patches
+
+Four consumer-side incompatibilities (five patch files across the two projects) are
+bridged with `patch-package`, which runs from each project's `postinstall` and applies
+the files in `easyfinance.client/patches` and `econoflow-mobile/patches`. A patch is
+only acceptable when the vulnerable release is gone from the lock file and the patched
+consumer still passes its tests; it is never a way to keep a vulnerable version
+installed.
+
+| Project | Package | Patch | Why |
+|---------|---------|-------|-----|
+| client | `karma@6.4.4` | `patches/karma+6.4.4.patch` | Karma's file list reads `new Glob(pattern, { sync: true }).found` / `.statCache`, which `glob` 14+ removed. The patch resolves patterns with `hasMagic` + `globSync` (or `fs.existsSync` for literal paths), normalises separators to `/` so they still prefix-match Karma's `basePath`, and stats each file directly. |
+| both | `test-exclude@6.0.0` | `patches/test-exclude+6.0.0.patch` | It calls `promisify(require('glob'))`; `glob` 9+ exports an object, not a callable. The patch uses `require('glob').glob` / `.sync` directly. `test-exclude@7` already destructures `{ glob }` and needs nothing. |
+| mobile | `detox@20.51.4` | `patches/detox+20.51.4.patch` | Two consumers: `temporaryPath.js` promisifies `glob`, and `DetoxJSONLParser` uses the `stream-json` 1.x `jsonl/Parser` + `.make()` API. The patch switches to `glob.glob` and to `stream-json` 3's `jsonl/parser.js` default export with `.asStream()`. |
+| mobile | `bunyamin@1.6.3` | `patches/bunyamin+1.6.3.patch` | It `require()`s `stream-json/streamers/StreamArray.js` and builds the 1.x `.withParser()` chain. The patch uses `stream-array.js`'s default export and `.withParserAsStream()`. |
+
+The patches are version-exact on purpose: when Dependabot bumps `karma`, `detox` or
+`bunyamin`, `postinstall` fails loudly instead of silently dropping a fix, and the
+patch has to be regenerated against the new release. `ng test` and `npm test` cover
+the Karma and test-exclude patches; the Detox ones are exercised by `require('detox')`,
+`npx detox --version` and a `DetoxJSONLParser` smoke run, because the e2e suite needs
+an emulator and is not part of CI.
+
+`css-what@8.1.0` is ESM-only, so `css-select` and `css-what` are added to Jest's
+`transformIgnorePatterns` allow-list in `econoflow-mobile`. That is a Jest-only
+transform: Metro already consumes the ESM build (verified with
+`npx expo export --platform android`), and `css-select@5` uses css-what's named
+exports, so no runtime bridge is needed.
 
 ## Advisories that need no exception
 
-The audit gate fails only on `high` and `critical`. After the 2026-12-10 sweep
-neither lock file reports an advisory in those bands: `easyfinance.client` is down
-to the `glob` chain above and `econoflow-mobile` to the `stream-json` and
-`css-what` rows, every one of them `moderate` and confined to build/test tooling
-except `css-what`, which the app cannot reach with untrusted input.
+Both lock files are currently free of every advisory, at every severity. The seven
+Dependabot alerts that were still open after the first 2026-12-10 sweep (three
+`css-what`, three `stream-json`, one `glob`) are closed by the overrides and the
+compatibility patches above.
 
-A row should be deleted rather than rewritten when its advisory stops being
-reported - the gate fails on anything not listed, so a stale row costs nothing
-until somebody assumes it is still accurate.
 
 ## Advisories fixed on 2026-12-10
 
@@ -60,9 +74,10 @@ admits them.
 | `node-forge` (mobile) | `1.4.2` → `1.4.4` (GHSA-86w9-cpqp-85rv, GHSA-6889-vf6x-f3g5, GHSA-w4xr-hqv8-ch44, GHSA-j8rw-jp99-435v, GHSA-6cv4-p8m7-4r25, GHSA-w73w-hhm4-q25p) |
 | `terser` (mobile) | `5.48.0` → `5.51.4` (sourcemap `sourcesContent` leak, GHSA-6jpm-p5cq-9q44) |
 | `fast-xml-parser` (mobile) | `5.11.2` → `5.12.1` (GHSA-474x-hrwr-fgx4, GHSA-7cfw-w2rf-f3jc) |
-| `glob` (mobile) | `6`/`7`/`8`/`10`/`13` → `15.0.3` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g) |
+| `glob` (both) | mobile `6`/`7`/`8`/`10`/`13` → `15.0.3`, client `7.2.3` → `15.0.3` (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g); the Karma and test-exclude consumers are bridged by `patches/` |
 | `minimatch` (both) | `9`/`10` → `11.0.12` (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4) |
-| `css-what` (client) | `8.0.0` → `8.1.0` (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) |
+| `css-what` (both) | client `8.0.0` → `8.1.0`, mobile `6.2.2` → `8.1.0` (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff); Jest's `transformIgnorePatterns` covers the ESM build |
+| `stream-json` (mobile) | `1.9.1` → `3.9.0` (GHSA-528h-pc64-c93x, GHSA-hqr4-qq8f-hg3x, GHSA-mjw6-4jj6-33hc); Detox and bunyamin are bridged by `patches/` |
 | `zod` (mobile) | the leftover `3.25.76` copy is gone: `@expo/cli` `58.1.24` no longer depends on zod (GHSA-mrhx-c7xc-m3w5) |
 | `decode-uri-component` / `query-string` (mobile) | the chain is gone: `@react-navigation/native` `7.5.3` → `@react-navigation/core` `7.25.1`, which drops `query-string` (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) |
 | Dead pins (client) | removed `hono` and `ip-address`, which no longer matched anything in the dependency tree |

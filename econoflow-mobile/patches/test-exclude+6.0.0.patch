@@ -1,0 +1,14 @@
+diff --git a/node_modules/test-exclude/index.js b/node_modules/test-exclude/index.js
+index aecb72d..5b42416 100644
+--- a/node_modules/test-exclude/index.js
++++ b/node_modules/test-exclude/index.js
+@@ -2,7 +2,8 @@
+ 
+ const path = require('path');
+ const { promisify } = require('util');
+-const glob = promisify(require('glob'));
++const globModule = require('glob');
++const glob = globModule.glob;
+ const minimatch = require('minimatch');
+ const { defaults } = require('@istanbuljs/schema');
+ const isOutsideDir = require('./is-outside-dir');

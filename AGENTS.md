@@ -153,5 +153,6 @@ See `econoflow-mobile/AGENTS.md` for quick commands and `econoflow-mobile/setup.
 ## Project conventions
 
 - **Branch naming**: `{feat|fix}/#{issue-number}_{short_description}` (e.g., `feat/#42_add-expense-attachment`)
+- **npm compatibility patches**: `easyfinance.client/patches/` and `econoflow-mobile/patches/` bridge consumer-side API/ESM mismatches when a patched transitive dependency cannot be consumed as-is. `patch-package` applies them from each project's `postinstall`; the versions are exact, so a Dependabot bump of a patched package fails the install until the patch is regenerated. See `docs/security-exceptions.md`.
 - **PRs target `master`**. Tests required. Code coverage target 80%+.
 - **No formatter config** in this repo (no `.prettierrc`, no `dotnet-format` config).

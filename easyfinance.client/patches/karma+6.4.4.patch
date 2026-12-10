@@ -1,0 +1,54 @@
+diff --git a/node_modules/karma/lib/file-list.js b/node_modules/karma/lib/file-list.js
+index b4ec01d..e2e8e06 100644
+--- a/node_modules/karma/lib/file-list.js
++++ b/node_modules/karma/lib/file-list.js
+@@ -2,7 +2,7 @@
+ 
+ const { promisify } = require('util')
+ const mm = require('minimatch')
+-const Glob = require('glob').Glob
++const glob = require('glob')
+ const fs = require('graceful-fs')
+ const statAsync = promisify(fs.stat.bind(fs))
+ const pathLib = require('path')
+@@ -68,9 +68,19 @@ class FileList {
+           return
+         }
+ 
+-        const mg = new Glob(pathLib.normalize(pattern), { cwd: '/', follow: true, nodir: true, sync: true })
+-
+-        const files = mg.found
++        const patternPath = pathLib.normalize(pattern)
++        const root = pathLib.parse(patternPath).root
++        const absolutePattern = pathLib.isAbsolute(patternPath)
++        const scanRoot = absolutePattern ? root : '/'
++        const scanPattern = absolutePattern ? patternPath.slice(root.length) : patternPath
++        const found = (glob.hasMagic(scanPattern, { windowsPathsNoEscape: true })
++          ? glob
++            .globSync(scanPattern, { cwd: scanRoot, follow: true, nodir: true, windowsPathsNoEscape: true })
++            .map((file) => pathLib.resolve(scanRoot, file))
++          : [pathLib.resolve(scanRoot, scanPattern)].filter((file) => fs.existsSync(file)))
++          .map((file) => file.replace(/\\/g, '/'))
++
++        const files = found
+           .filter((path) => {
+             if (this._findExcluded(path)) {
+               log.debug(`Excluded file "${path}"`)
+@@ -82,7 +92,7 @@ class FileList {
+               return true
+             }
+           })
+-          .map((path) => new File(path, mg.statCache[path].mtime, nocache, type, isBinary))
++          .map((path) => new File(path, fs.statSync(path).mtime, nocache, type, isBinary))
+ 
+         if (nocache) {
+           log.debug(`Not preprocessing "${pattern}" due to nocache`)
+@@ -92,7 +102,7 @@ class FileList {
+ 
+         this.buckets.set(pattern, files)
+ 
+-        if (_.isEmpty(mg.found)) {
++        if (_.isEmpty(found)) {
+           log.warn(`Pattern "${pattern}" does not match any file.`)
+         } else if (_.isEmpty(files)) {
+           log.warn(`All files matched by "${pattern}" were excluded or matched by prior matchers.`)
