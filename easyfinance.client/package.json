@@ -12,6 +12,7 @@
     "start:windows": "ng serve --host=127.0.0.1",
     "start:default": "ng serve --host=127.0.0.1",
     "lint": "ng lint",
+    "postinstall": "patch-package",
     "serve:ssr:easyfinance.client": "node dist/easyfinance.client/server/server.mjs"
   },
   "private": true,
@@ -44,6 +45,7 @@
     "engine.io": "6.6.13",
     "fast-uri@3": "3.1.9",
     "follow-redirects": "1.16.3",
+    "glob": "15.0.3",
     "js-yaml@3": "3.15.3",
     "minimatch@10": "11.0.12",
     "piscina": "5.4.0",
@@ -111,6 +113,7 @@
     "karma-coverage": "~2.2.1",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.3.0",
+    "patch-package": "8.0.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "8.74.0"
   }

@@ -1,0 +1,20 @@
+diff --git a/node_modules/bunyamin/dist/index.umd.js b/node_modules/bunyamin/dist/index.umd.js
+index 26b4878..436dcf7 100644
+--- a/node_modules/bunyamin/dist/index.umd.js
++++ b/node_modules/bunyamin/dist/index.umd.js
+@@ -1,5 +1,5 @@
+ (function (global, factory) {
+-  typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports, require('node:stream'), require('@flatten-js/interval-tree'), require('trace-event-lib'), require('node:fs'), require('stream-json/streamers/StreamArray.js'), require('multi-sort-stream')) :
++  typeof exports === 'object' && typeof module !== 'undefined' ? factory(exports, require('node:stream'), require('@flatten-js/interval-tree'), require('trace-event-lib'), require('node:fs'), require('stream-json/streamers/stream-array.js').default, require('multi-sort-stream')) :
+   typeof define === 'function' && define.amd ? define(['exports', 'node:stream', '@flatten-js/interval-tree', 'trace-event-lib', 'node:fs', 'stream-json/streamers/StreamArray.js', 'multi-sort-stream'], factory) :
+   (global = global || self, factory(global.bunyamin = {}, global.node_stream, global.IntervalTree, global.traceEventLib, global.fs, global.StreamArray, global.multiSortStream));
+ })(this, (function (exports, node_stream, IntervalTree, TEL, fs, StreamArray, multiSortStream) {
+@@ -1011,7 +1011,7 @@
+   function jsonlReadFile(filePath) {
+     return fs__default["default"].createReadStream(filePath, {
+       encoding: 'utf8'
+-    }).pipe(StreamArray__default["default"].withParser()).pipe(new MapValues(filePath));
++    }).pipe(StreamArray__default["default"].withParserAsStream()).pipe(new MapValues(filePath));
+   }
+   class MapValues extends node_stream.Transform {
+     constructor(filePath) {
