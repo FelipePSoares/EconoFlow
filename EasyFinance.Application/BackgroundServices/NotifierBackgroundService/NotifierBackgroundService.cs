@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Domain.Account;
 using FpsSoftware.Chassis;
@@ -18,11 +19,13 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
         Channel<NotificationRequest> channel,
         ILogger<NotifierBackgroundService> logger,
         IServiceProvider serviceProvider,
-        IOptions<NotifierFallbackOptions> fallbackOptions) : BackgroundService
+        IOptions<NotifierFallbackOptions> fallbackOptions,
+        EconoFlowMetrics metrics) : BackgroundService
     {
         private readonly ILogger<NotifierBackgroundService> logger = logger;
         private readonly IServiceProvider serviceProvider = serviceProvider;
         private readonly NotifierFallbackOptions fallbackOptions = fallbackOptions.Value;
+        private readonly EconoFlowMetrics metrics = metrics;
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -63,6 +66,8 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
 
         private async Task ProcessFallbackBatchAsync(CancellationToken stoppingToken)
         {
+            this.metrics.RecordFallbackRun();
+
             try
             {
                 using var scope = serviceProvider.CreateScope();
@@ -71,6 +76,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
 
                 if (result.Failed)
                 {
+                    this.metrics.RecordFallbackFailure();
                     logger.LogError("Failed to retrieve notification fallback candidates. Errors: {Errors}", string.Join(", ", result.Messages));
                     return;
                 }
@@ -84,6 +90,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                this.metrics.RecordFallbackFailure();
                 logger.LogError(ex, "Error when processing notification fallback batch.");
             }
         }
@@ -205,6 +212,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
         private async Task<AppResponse> MarkDeliveryStatusAsync(Func<Task<AppResponse>> markStatus, Guid notificationId, string status)
         {
             var statusResult = await markStatus();
+            this.metrics.RecordNotificationResult(status);
             if (statusResult.Failed)
             {
                 logger.LogError(

@@ -235,6 +235,8 @@ production build), in addition to `appsettings.json`:
 | `SMTP_PORT` / `SMTP_SECURE_SOCKET` | SMTP port (default `587`) and TLS mode: `Auto`, `None`, `StartTls` or `SslOnConnect` (default `Auto`). | no |
 | `SMTP_FROM_ADDRESS` / `SMTP_FROM_NAME` | From address/name used for every outbound e-mail (defaults `noreply@econoflow.pt` / `NoReply EconoFlow`). | no |
 | `SMTP_TIMEOUT_SECONDS` | Timeout for SMTP connect/authenticate/send, in seconds (default `30`). | no |
+| `BackgroundQueues__NotificationCapacity` / `BackgroundQueues__EmailCapacity` | Bounded capacity of the in-memory notification and email queues (defaults `1000` / `500`). | no |
+| `EconoFlow_METRICS_PORT` | Internal port serving the Prometheus `/metrics` endpoint (default `8081`). Pair with `ASPNETCORE_HTTP_PORTS=8080;8081`; never publish this port through the public Ingress. | no |
 | `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | Attachment storage — object storage (MinIO/S3) is the only backend, so the application refuses to start without an endpoint and a bucket. | **yes** |
 | `ForwardedHeaders__KnownNetworks__0` … | Trusted proxy address ranges (CIDR) whose `X-Forwarded-Proto` / `X-Forwarded-For` headers are honoured. The defaults are replaced by whatever is configured, and the image ships with `10.42.0.0/16` only, so any other TLS-terminating proxy (compose, nginx, a sibling container) must be listed here or `X-Forwarded-Proto` is ignored and every request is redirected to `https://<host>:8080/`. | **yes**, unless the proxy is in `10.42.0.0/16` |
 | `ForwardedHeaders__KnownProxies__0` … | A single trusted proxy address, for a proxy that has no network range of its own. It is the alternative to `ForwardedHeaders__KnownNetworks__0`, not an addition to it. | when applicable |
@@ -242,9 +244,10 @@ production build), in addition to `appsettings.json`:
 | `EconoFlow_EXPO_PUSH_ACCESS_TOKEN` | Expo push notifications. | when used |
 | `EconoFlow_KEY_ENCRYPT_ACTIVE` | Enables DPAPI key protection (Windows only â€” not applicable to the Linux image). | no |
 
-Other sections (`WebPush:PublicKey/PrivateKey`, `Serilog:WriteTo:BetterStack`
-`sourceToken`/`betterStackEndpoint`) are configured either via `appsettings.json`
-overrides or future env/config substitution by the deployer.
+Other sections (`WebPush:PublicKey/PrivateKey`, `Serilog:WriteTo:*`) are configured
+either via `appsettings.json` overrides or future env/config substitution by the
+deployer. Application logs are written to stdout/stderr and to the local rolling log
+file; in the cluster Grafana Alloy collects the container logs into Loki.
 
 ### Persistent volume
 
@@ -341,6 +344,17 @@ readinessProbe:
   initialDelaySeconds: 10
   periodSeconds: 10
 ```
+
+## Prometheus metrics
+
+The application exposes OpenTelemetry metrics at `/metrics` on the internal metrics
+port (`EconoFlow_METRICS_PORT`, default `8081`). The endpoint is intentionally not
+served on the public application port and must be scraped through an internal
+Kubernetes Service. Metrics include notification and email queue depth, fallback
+run/failure counts, delivery outcomes and .NET runtime memory/GC counters.
+
+Logs are written to stdout/stderr and a local rolling file; in the cluster Grafana
+Alloy collects container logs into Loki.
 
 
 ## GitHub secrets (for the publish workflow)

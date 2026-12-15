@@ -5,6 +5,8 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using EasyFinance.Application.BackgroundServices.EmailBackgroundService;
 using EasyFinance.Application.DTOs.BackgroundService.Email;
+using EasyFinance.Application.DTOs.BackgroundService.Notification;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.EmailService;
 using FluentAssertions;
 using FpsSoftware.Chassis;
@@ -20,6 +22,14 @@ namespace EasyFinance.Application.Tests.BackgroundServices
 
         private readonly Channel<EmailRequest> channel = Channel.CreateUnbounded<EmailRequest>();
         private readonly Mock<ISmtpEmailSender> smtpEmailSenderMock = new();
+        private readonly EconoFlowMetrics metrics;
+
+        public EmailBackgroundServiceTests()
+        {
+            this.metrics = new EconoFlowMetrics(
+                Channel.CreateUnbounded<NotificationRequest>(),
+                this.channel);
+        }
 
         [Fact]
         public async Task ExecuteAsync_WhenEmailIsQueued_ShouldSendItThroughTheSmtpSender()
@@ -145,7 +155,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices
                 });
 
             var loggerMock = new Mock<ILogger<EmailBackgroundService>>();
-            var service = new EmailBackgroundService(this.channel, this.smtpEmailSenderMock.Object, loggerMock.Object);
+            var service = new EmailBackgroundService(this.channel, this.smtpEmailSenderMock.Object, loggerMock.Object, this.metrics);
 
             await service.StartAsync(CancellationToken.None);
             await this.channel.Writer.WriteAsync(SampleEmail());
@@ -168,7 +178,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices
             var service = new EmailBackgroundService(
                 this.channel,
                 this.smtpEmailSenderMock.Object,
-                NullLogger<EmailBackgroundService>.Instance);
+                NullLogger<EmailBackgroundService>.Instance,
+                this.metrics);
 
             await service.StartAsync(CancellationToken.None);
 

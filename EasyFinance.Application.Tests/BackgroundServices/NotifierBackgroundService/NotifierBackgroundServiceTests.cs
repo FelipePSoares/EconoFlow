@@ -9,6 +9,7 @@ using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
 using EasyFinance.Application.BackgroundServices.NotifierBackgroundService.Channels;
 using EasyFinance.Application.DTOs.BackgroundService.Email;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.EmailService;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Common.Tests.AccessControl;
@@ -273,7 +274,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 channel,
                 NullLogger<NotifierService>.Instance,
                 serviceProvider,
-                options);
+                options,
+                new EconoFlowMetrics(channel, Channel.CreateUnbounded<EmailRequest>()));
         }
 
         private static ServiceProvider CreateServiceProvider(

@@ -1,8 +1,10 @@
 using System.Net;
 using EasyFinance.Application;
+using EasyFinance.Application.BackgroundServices;
 using EasyFinance.Application.BackgroundServices.AttachmentCleanup;
 using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
 using EasyFinance.Application.Features.AttachmentService;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.EmailService;
 using EasyFinance.Application.Features.ExpoPushTokenService;
 using EasyFinance.Application.Features.FeatureRolloutService;
@@ -24,6 +26,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Newtonsoft.Json.Converters;
+using OpenTelemetry.Metrics;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,6 +35,13 @@ var builder = WebApplication.CreateBuilder(args);
 // Cypress suite signs in as the fixture user, so a local PostgreSQL database needs them
 // seeded. Read as a constant so the name cannot drift between the guard and this comment.
 const string SeedDevelopmentDataVariable = "EconoFlow_SEED_DEVELOPMENT_DATA";
+const string MetricsPortEnvironmentVariable = "EconoFlow_METRICS_PORT";
+const int DefaultMetricsPort = 8081;
+
+var metricsPort = int.TryParse(Environment.GetEnvironmentVariable(MetricsPortEnvironmentVariable), out var configuredMetricsPort)
+    && configuredMetricsPort > 0
+        ? configuredMetricsPort
+        : DefaultMetricsPort;
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddPersistenceServices(builder.Configuration, isDevelopment: builder.Environment.IsDevelopment());
@@ -57,6 +67,11 @@ builder.Services.AddRequiredSecrets(
 builder.Services.AddApplicationServices(secrets[RequiredSecrets.UserKeySaltName]
     ?? throw new InvalidOperationException(
         $"Invalid secret configuration: {RequiredSecrets.Find(RequiredSecrets.UserKeySaltName)!.DescribeFailure(null)}"));
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(metrics => metrics
+        .AddMeter(EconoFlowMetrics.MeterName)
+        .AddRuntimeInstrumentation()
+        .AddPrometheusExporter());
 
 // Honour X-Forwarded-Proto/X-Forwarded-For from the upstream Traefik Ingress
 // (TLS termination) so HSTS, UseHttpsRedirection, callback URLs and logging
@@ -68,6 +83,7 @@ builder.Services.AddHealthChecks()
     .AddCheck<S3StorageHealthCheck>("s3_storage", tags: new[] { "storage", "s3" });
 
 builder.Services.Configure<NotifierFallbackOptions>(builder.Configuration.GetSection(NotifierFallbackOptions.SectionName));
+builder.Services.Configure<BackgroundQueueOptions>(builder.Configuration.GetSection(BackgroundQueueOptions.SectionName));
 builder.Services.Configure<WebPushOptions>(builder.Configuration.GetSection(WebPushOptions.SectionName));
 var expoPushSettings = builder.Configuration.GetSection(ExpoPushOptions.SectionName).Get<ExpoPushOptions>() ?? new ExpoPushOptions();
 expoPushSettings.AccessToken = Environment.GetEnvironmentVariable("EconoFlow_EXPO_PUSH_ACCESS_TOKEN") ?? expoPushSettings.AccessToken;
@@ -214,6 +230,9 @@ try
     app.UseCustomExceptionHandler();
 
     app.UseSafeHeaders();
+    app.UseOpenTelemetryPrometheusScrapingEndpoint(context =>
+        context.Request.Path == "/metrics"
+        && context.Connection.LocalPort == metricsPort);
 
     if (app.Environment.IsDevelopment())
     {
@@ -341,5 +360,5 @@ catch (Exception ex)
 }
 finally
 {
-    Log.CloseAndFlush(); // Close and send all pendent logs to betterstack
+    Log.CloseAndFlush(); // Close and flush the log sinks.
 }
