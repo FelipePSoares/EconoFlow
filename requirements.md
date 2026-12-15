@@ -253,6 +253,7 @@ pull request.
 - Read queries shall use non-tracking EF Core queries (`NoTrackable()`) to avoid unnecessary change-tracking overhead.
 - Large result sets shall be paginated or bounded (e.g., "latest N transactions" accepts a count parameter).
 - Background jobs (email delivery, attachment cleanup) shall run independently of the request pipeline.
+- In-memory background queues shall be bounded and shall expose their depth through metrics.
 
 ### 3.4 Reliability
 - The e-mail delivery background service shall use distributed locking (`EmailLockedUntil + lease duration`) so multiple service instances do not send the same notification twice.
@@ -262,6 +263,7 @@ pull request.
 ### 3.5 Observability
 - Every request shall carry a correlation ID injected by the HTTP interceptor (web frontend) and by the API middleware.
 - Structured logging must include the correlation ID so requests can be traced end-to-end.
+- Runtime and notification pipeline metrics shall be exposed to Prometheus through OpenTelemetry, including process memory, GC, queue depth, fallback failures and delivery outcomes.
 
 ### 3.6 Testability
 - Backend code coverage target: ≥ 80%.

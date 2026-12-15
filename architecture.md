@@ -253,7 +253,7 @@ ASP.NET Core 10 host. Everything in this layer is infrastructure for the HTTP bo
 6. `AddAuthenticationServices(configuration, environment)` — JWT bearer, Identity, token providers.
 7. `AddControllers` with global `[Authorize]` filter.
 8. SMTP e-mail: `SmtpSettings.Resolve(configuration, Environment.GetEnvironmentVariable)` — environment variables win over the `Smtp` section — then a non-Development fail-fast when the settings are incomplete, followed by `Configure<SmtpSettings>()`. `ISmtpClientFactory`/`ISmtpEmailSender` are registered by `AddApplicationServices()`.
-9. `UseSerilog()` to BetterStack.
+9. `UseSerilog()` — structured logs to console/stdout (collected by Grafana Alloy into Loki) and to a rolling file.
 10. `AddDataProtection().PersistKeysToDbContext<MyKeysContext>()` (non-dev).
 
 #### Required secrets (start-up validation)
@@ -468,7 +468,7 @@ All background services are `IHostedService` registered in DI.
 
 ```
 Caller → Channel<EmailRequest>.Writer.WriteAsync()
-                ↓  (unbounded channel, async consumer)
+                ↓  (bounded channel, BackgroundQueues:EmailCapacity, async consumer)
        EmailBackgroundService.ExecuteAsync()
                 ↓
        SmtpEmailSender.SendAsync()      ← SmtpSettings (SMTP_* environment variables)
@@ -478,7 +478,9 @@ Caller → Channel<EmailRequest>.Writer.WriteAsync()
 
 ### 6.2 `NotifierBackgroundService`
 
-Polls every `NotifierFallbackOptions.IntervalSeconds` seconds (default 30 s):
+Runs an event-driven queue consumer and a timer-driven fallback poll
+(`NotifierFallbackOptions.IntervalSeconds`, default 30 s) as independent loops. Both
+feed the same claim-protected processing path:
 
 ```
 Tick → INotificationService.GetEmailDeliveryCandidatesAsync(batchSize)
@@ -494,7 +496,28 @@ Tick → INotificationService.GetEmailDeliveryCandidatesAsync(batchSize)
 
 The distributed lock (`EmailLockedUntil`) prevents duplicate delivery when multiple server instances run concurrently.
 
-### 6.3 `TemporaryAttachmentCleanupService`
+The `Channel<NotificationRequest>` is bounded (`BackgroundQueues:NotificationCapacity`,
+default 1000). If it is full, `NotificationService` logs a warning and relies on the
+persisted `Pending` row and the fallback poll; notification creation never blocks on the
+queue. The email queue is bounded (`BackgroundQueues:EmailCapacity`, default 500) and
+applies backpressure through `WriteAsync`.
+
+### 6.3 Observability
+
+The server registers the OpenTelemetry SDK and exports `System.Diagnostics.Metrics`
+instruments through the Prometheus exporter. `EconoFlowMetrics` emits queue depth,
+fallback run/failure counts, notification delivery outcomes, email send outcomes,
+process working set, GC heap size and GC collection counts. Runtime instrumentation
+adds the standard .NET runtime metrics as well.
+
+The scrape endpoint is `/metrics` on the internal metrics port
+(`EconoFlow_METRICS_PORT`, default 8081); it is reachable only inside the cluster and is
+not routed through the public `econoflow.pt` Ingress. Set
+`ASPNETCORE_HTTP_PORTS=8080;8081` where the internal metrics endpoint is required.
+Structured logs continue to go to stdout (collected by Grafana Alloy into Loki) and to
+the local rolling file.
+
+### 6.4 `TemporaryAttachmentCleanupService`
 
 Runs every `CleanupIntervalHours` hours (default 168 h = 7 days):
 
@@ -901,6 +924,8 @@ one of them — see [Required secrets](#required-secrets-start-up-validation).
 | `TokenSettings.RefreshTokenExpireSeconds` | `604800` | Refresh token TTL (7 days) |
 | `NotifierFallback.IntervalSeconds` | `30` | Notification polling interval |
 | `NotifierFallback.BatchSize` | `50` | Notifications processed per tick |
+| `BackgroundQueues.NotificationCapacity` | `1000` | Maximum pending notification events in the in-memory queue |
+| `BackgroundQueues.EmailCapacity` | `500` | Maximum pending email requests in the in-memory queue |
 | `WebPush.AppPushConfigured` | `false` | Enables native push over web push |
 | `WebPush.MaxDeliveryAttempts` | `2` | Push retry limit |
 | `TemporaryAttachmentCleanup.ExpirationHours` | `168` | 7-day TTL for temp attachments |

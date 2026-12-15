@@ -13,13 +13,18 @@ using EasyFinance.Domain.Shared;
 using EasyFinance.Infrastructure;
 using FpsSoftware.Chassis;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace EasyFinance.Application.Features.NotificationService
 {
-    public class NotificationService(IUnitOfWork unitOfWork, Channel<NotificationRequest> channel) : INotificationService
+    public class NotificationService(
+        IUnitOfWork unitOfWork,
+        Channel<NotificationRequest> channel,
+        ILogger<NotificationService> logger) : INotificationService
     {
         private readonly IUnitOfWork unitOfWork = unitOfWork;
         private readonly Channel<NotificationRequest> channel = channel;
+        private readonly ILogger<NotificationService> logger = logger;
 
         public async Task<AppResponse<NotificationResponseDTO>> CreateNotificationAsync(NotificationRequestDTO notification)
         {
@@ -31,10 +36,15 @@ namespace EasyFinance.Application.Features.NotificationService
                 return AppResponse<NotificationResponseDTO>.Error(savedNotification.Messages);
 
             await unitOfWork.CommitAsync();
-            await channel.Writer.WriteAsync(new NotificationRequest()
+            if (!channel.Writer.TryWrite(new NotificationRequest
             {
                 NotificationId = dto.Id
-            });
+            }))
+            {
+                this.logger.LogWarning(
+                    "Notification queue is full; notification {NotificationId} will be picked up by the fallback poll.",
+                    dto.Id);
+            }
 
             return AppResponse<NotificationResponseDTO>.Success(dto.ToDTO());
         }

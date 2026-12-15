@@ -12,6 +12,7 @@ using EasyFinance.Domain.Account;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EasyFinance.Application.Tests
 {
@@ -29,7 +30,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel);
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
 
             var candidates = await service.GetEmailDeliveryCandidatesAsync(10, CancellationToken.None);
 
@@ -46,7 +47,7 @@ namespace EasyFinance.Application.Tests
             var unitOfWork = scope.ServiceProvider.GetRequiredService<Application.Contracts.Persistence.IUnitOfWork>();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel);
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
 
             var response = await service.CreateNotificationAsync(new NotificationRequestDTO
             {
@@ -66,6 +67,31 @@ namespace EasyFinance.Application.Tests
         }
 
         [Fact]
+        public async Task CreateNotificationAsync_WhenNotificationQueueIsFull_ShouldPersistAndNotBlock()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<Application.Contracts.Persistence.IUnitOfWork>();
+            var channel = Channel.CreateBounded<NotificationRequest>(1);
+            channel.Writer.TryWrite(new NotificationRequest { NotificationId = Guid.NewGuid() }).Should().BeTrue();
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+
+            var response = await service.CreateNotificationAsync(new NotificationRequestDTO
+            {
+                User = user1,
+                Type = NotificationType.Information,
+                Category = NotificationCategory.System,
+                CodeMessage = "WelcomeMessage"
+            }).WaitAsync(TimeSpan.FromSeconds(5));
+
+            response.Succeeded.Should().BeTrue();
+            channel.Reader.Count.Should().Be(1);
+            var candidates = await service.GetEmailDeliveryCandidatesAsync(10, CancellationToken.None);
+            candidates.Data.Should().Contain(response.Data.Id);
+        }
+
+        [Fact]
         public async Task TryClaimEmailDeliveryAsync_WithExpiredLock_ShouldAllowRecovery()
         {
             PrepareInMemoryDatabase();
@@ -77,7 +103,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel);
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
 
             var firstClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             firstClaim.Succeeded.Should().BeTrue();
@@ -106,7 +132,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel);
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
 
             var firstClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             var secondClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
@@ -142,7 +168,7 @@ namespace EasyFinance.Application.Tests
                 .FirstAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel);
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
 
             var response = await service.CreateNotificationAsync(new NotificationRequestDTO
             {
@@ -167,7 +193,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel);
+            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
 
             var claim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             claim.Succeeded.Should().BeTrue();

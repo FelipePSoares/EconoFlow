@@ -4,9 +4,9 @@ using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Domain.Account;
-using EasyFinance.Domain.Shared;
 using FpsSoftware.Chassis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -19,46 +19,55 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
         Channel<NotificationRequest> channel,
         ILogger<NotifierBackgroundService> logger,
         IServiceProvider serviceProvider,
-        IOptions<NotifierFallbackOptions> fallbackOptions) : BackgroundService
+        IOptions<NotifierFallbackOptions> fallbackOptions,
+        EconoFlowMetrics metrics) : BackgroundService
     {
         private readonly ILogger<NotifierBackgroundService> logger = logger;
         private readonly IServiceProvider serviceProvider = serviceProvider;
         private readonly NotifierFallbackOptions fallbackOptions = fallbackOptions.Value;
+        private readonly EconoFlowMetrics metrics = metrics;
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var interval = TimeSpan.FromSeconds(Math.Max(1, fallbackOptions.IntervalSeconds));
-            var nextFallbackRun = SystemClock.UtcNowDateTime;
 
-            while (!stoppingToken.IsCancellationRequested)
+            using var serviceCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            var queueTask = ProcessQueuedNotificationsAsync(serviceCts.Token);
+            var fallbackTask = RunFallbackLoopAsync(interval, serviceCts.Token);
+
+            var firstCompleted = await Task.WhenAny(queueTask, fallbackTask);
+            if (firstCompleted.IsFaulted)
+                await serviceCts.CancelAsync();
+
+            try
             {
-                if (SystemClock.UtcNowDateTime >= nextFallbackRun)
-                {
-                    await ProcessFallbackBatchAsync(stoppingToken);
-                    nextFallbackRun = SystemClock.UtcNowDateTime.Add(interval);
-                }
-
-                var delay = nextFallbackRun - SystemClock.UtcNowDateTime;
-                if (delay < TimeSpan.Zero)
-                    delay = TimeSpan.Zero;
-
-                var waitForQueueTask = channel.Reader.WaitToReadAsync(stoppingToken).AsTask();
-                var waitForFallbackTask = Task.Delay(delay, stoppingToken);
-
-                var completedTask = await Task.WhenAny(waitForQueueTask, waitForFallbackTask);
-                if (completedTask != waitForQueueTask)
-                    continue;
-
-                if (!await waitForQueueTask)
-                    continue;
-
-                while (channel.Reader.TryRead(out var notificationRequest))
-                    await ProcessNotificationAsync(notificationRequest.NotificationId, stoppingToken);
+                await Task.WhenAll(queueTask, fallbackTask);
             }
+            catch (OperationCanceledException) when (serviceCts.IsCancellationRequested)
+            {
+                // Normal shutdown: both loops end through cancellation.
+            }
+        }
+
+        private async Task ProcessQueuedNotificationsAsync(CancellationToken stoppingToken)
+        {
+            await foreach (var notificationRequest in channel.Reader.ReadAllAsync(stoppingToken))
+                await ProcessNotificationAsync(notificationRequest.NotificationId, stoppingToken);
+        }
+
+        private async Task RunFallbackLoopAsync(TimeSpan interval, CancellationToken stoppingToken)
+        {
+            await ProcessFallbackBatchAsync(stoppingToken);
+
+            using var timer = new PeriodicTimer(interval);
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+                await ProcessFallbackBatchAsync(stoppingToken);
         }
 
         private async Task ProcessFallbackBatchAsync(CancellationToken stoppingToken)
         {
+            this.metrics.RecordFallbackRun();
+
             try
             {
                 using var scope = serviceProvider.CreateScope();
@@ -67,6 +76,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
 
                 if (result.Failed)
                 {
+                    this.metrics.RecordFallbackFailure();
                     logger.LogError("Failed to retrieve notification fallback candidates. Errors: {Errors}", string.Join(", ", result.Messages));
                     return;
                 }
@@ -74,12 +84,13 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
                 foreach (var notificationId in result.Data)
                     await ProcessNotificationAsync(notificationId, stoppingToken);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 // Ignore when application is stopping
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
+                this.metrics.RecordFallbackFailure();
                 logger.LogError(ex, "Error when processing notification fallback batch.");
             }
         }
@@ -92,11 +103,11 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
                 if (response.Failed)
                     logger.LogError("Failed to send notification {NotificationId}", notificationId);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 // Ignore when application is stopping
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 logger.LogError(ex, "Error when processing notification {NotificationId}.", notificationId);
             }
@@ -183,7 +194,11 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
                     "pending");
                 return emailResult;
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 logger.LogError(ex, "An error occurred while sending notification {NotificationId}.", notificationId);
                 await MarkDeliveryStatusAsync(
@@ -197,6 +212,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
         private async Task<AppResponse> MarkDeliveryStatusAsync(Func<Task<AppResponse>> markStatus, Guid notificationId, string status)
         {
             var statusResult = await markStatus();
+            this.metrics.RecordNotificationResult(status);
             if (statusResult.Failed)
             {
                 logger.LogError(

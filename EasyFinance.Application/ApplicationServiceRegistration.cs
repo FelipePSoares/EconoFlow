@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Channels;
+using EasyFinance.Application.BackgroundServices;
 using EasyFinance.Application.BackgroundServices.AttachmentCleanup;
 using EasyFinance.Application.BackgroundServices.EmailBackgroundService;
 using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
@@ -10,6 +11,7 @@ using EasyFinance.Application.Features.AccessControlService;
 using EasyFinance.Application.Features.AttachmentService;
 using EasyFinance.Application.Features.CallbackService;
 using EasyFinance.Application.Features.CategoryService;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.EmailService;
 using EasyFinance.Application.Features.ExpenseItemService;
 using EasyFinance.Application.Features.ExpenseService;
@@ -28,6 +30,7 @@ using EasyFinance.Application.Features.UserService;
 using EasyFinance.Application.Features.WebPushService;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace EasyFinance.Application
 {
@@ -105,15 +108,41 @@ namespace EasyFinance.Application
             services.AddHostedService<EmailBackgroundService>();
             services.AddHostedService<NotifierBackgroundService>();
             services.AddOptions<NotifierFallbackOptions>();
+            services.AddOptions<BackgroundQueueOptions>();
             services.AddOptions<WebPushOptions>();
             services.AddOptions<TemporaryAttachmentCleanupOptions>();
 
             // Register Channels
-            var emailChannel = Channel.CreateUnbounded<EmailRequest>();
-            services.AddSingleton(emailChannel);
+            services.AddSingleton(provider =>
+            {
+                var capacity = Math.Max(
+                    1,
+                    provider.GetRequiredService<IOptions<BackgroundQueueOptions>>().Value.EmailCapacity);
+                return Channel.CreateBounded<EmailRequest>(
+                    new BoundedChannelOptions(capacity)
+                    {
+                        FullMode = BoundedChannelFullMode.Wait,
+                        SingleReader = true,
+                        SingleWriter = false,
+                        AllowSynchronousContinuations = false
+                    });
+            });
 
-            var notificationChannel = Channel.CreateUnbounded<NotificationRequest>();
-            services.AddSingleton(notificationChannel);
+            services.AddSingleton(provider =>
+            {
+                var capacity = Math.Max(
+                    1,
+                    provider.GetRequiredService<IOptions<BackgroundQueueOptions>>().Value.NotificationCapacity);
+                return Channel.CreateBounded<NotificationRequest>(
+                    new BoundedChannelOptions(capacity)
+                    {
+                        FullMode = BoundedChannelFullMode.Wait,
+                        SingleReader = true,
+                        SingleWriter = false,
+                        AllowSynchronousContinuations = false
+                    });
+            });
+            services.AddSingleton<EconoFlowMetrics>();
 
             services.AddSingleton<ITemporaryAttachmentCleanupService, TemporaryAttachmentCleanupService>();
             services.AddHostedService(provider => (TemporaryAttachmentCleanupService)provider.GetRequiredService<ITemporaryAttachmentCleanupService>());
