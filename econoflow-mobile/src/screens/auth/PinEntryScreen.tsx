@@ -8,11 +8,12 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { SessionParamList } from '../../navigation/SessionNavigator';
 import { PIN_LENGTH_MAX, PIN_LENGTH_MIN, usePinStore } from '../../store/pinStore';
 import { useBiometricUnlock } from '../../hooks/useBiometricUnlock';
-import { useLockStore } from '../../store/lockStore';
+import { useSessionEntry } from '../../navigation/useSessionEntry';
 import { useAuthStore } from '../../store/authStore';
 import { useBiometricStore } from '../../store/biometricStore';
 import { GlassScreen } from '../../components/common/GlassScreen';
 import { GlassCard } from '../../components/common/GlassCard';
+import { ErrorBanner } from '../../components/common/ErrorBanner';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
 
 type Props = NativeStackScreenProps<SessionParamList, 'PinEntry'>;
@@ -53,12 +54,12 @@ export const PinEntryScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTranslation();
   const { dark, ink, ink2 } = useAuroraSkin();
   const { verifyPin, clearPin, pinLength } = usePinStore();
-  const { setUnlocked } = useLockStore();
   const { clearAuth } = useAuthStore();
   const { clearBiometric, biometricEnabled } = useBiometricStore();
   const { needsOnboarding } = useAuthStore();
   const [display, setDisplay] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [entryError, setEntryError] = useState(false);
   const [entering, setEntering] = useState(false);
   const bufRef = useRef('');
   const verifyingRef = useRef(false);
@@ -67,14 +68,17 @@ export const PinEntryScreen: React.FC<Props> = ({ navigation }) => {
   // attempt would only be a way to show the same sentence twice.
   const attemptsRef = useRef(0);
 
+  const handleEntryFailure = useCallback(() => {
+    setEntering(false);
+    setEntryError(true);
+  }, []);
+  const { enter } = useSessionEntry(navigation, handleEntryFailure);
+
   const enterApp = useCallback(() => {
+    setEntryError(false);
     setEntering(true);
-    setUnlocked();
-    navigation.reset({
-      index: 0,
-      routes: [{ name: needsOnboarding ? 'Onboarding' : 'Main' }],
-    });
-  }, [setUnlocked, needsOnboarding, navigation]);
+    enter(needsOnboarding ? 'Onboarding' : 'Main');
+  }, [enter, needsOnboarding]);
 
   /**
    * The shared sensor prompt. It is **not** automatic here: this screen is already the
@@ -152,6 +156,14 @@ export const PinEntryScreen: React.FC<Props> = ({ navigation }) => {
         </LinearGradient>
         <Text style={[styles.title, { color: ink }]}>{t('PinEntryTitle')}</Text>
         <Text style={[styles.subtitle, { color: ink2 }]}>{t('PinEntrySubtitle')}</Text>
+        {entryError && (
+          <ErrorBanner
+            visible
+            message={t('SessionUnlockFailed')}
+            onDismiss={() => setEntryError(false)}
+            onRetry={enterApp}
+          />
+        )}
         <PinDots length={display.length} max={PIN_LENGTH_MAX} />
         {error && (
           <GlassCard dark={dark} radius={14} style={styles.errorCard}>

@@ -40,6 +40,17 @@ const mockLockScreenVisible = jest.fn().mockReturnValue(false);
 jest.mock('../../navigation/sessionRoute', () => ({
   isSessionOnUnlockScreen: () => mockLockScreenVisible(),
 }));
+
+/**
+ * Whether the in-app lock overlay is covering a running session. It is not a navigation
+ * route, so the interceptor has to ask the lock store as well as the route.
+ */
+const mockAppLocked = jest.fn().mockReturnValue(false);
+jest.mock('../../store/lockStore', () => ({
+  useLockStore: {
+    getState: () => ({ isLocked: mockAppLocked() }),
+  },
+}));
   
 jest.mock('../../i18n', () => ({
   __esModule: true,
@@ -333,5 +344,27 @@ describe('apiClient interceptors – auto-logout data cleanup', () => {
 
     expect(clearAuth).not.toHaveBeenCalled();
     mockLockScreenVisible.mockReturnValue(false);
+  });
+
+  it('does not clear the session while the in-app lock overlay is showing', async () => {
+    // The overlay is not a route: once the session is running, the focused route stays on a
+    // tab screen. A refresh failure must still leave the lock for the customer to answer.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (apiClient.defaults as any).adapter = errorAdapter(401, '/api/expenses');
+    const clearAuth = jest.fn();
+    getAuthStoreMock().getState.mockReturnValue({
+      accessToken: 'old-tok',
+      refreshToken: 'old-refresh',
+      setTokens: jest.fn(),
+      clearAuth,
+    });
+    jest.spyOn(axios, 'post').mockRejectedValueOnce(new Error('Refresh failed'));
+    mockLockScreenVisible.mockReturnValue(false);
+    mockAppLocked.mockReturnValue(true);
+
+    await expect(apiClient.get('/api/expenses')).rejects.toBeDefined();
+
+    expect(clearAuth).not.toHaveBeenCalled();
+    mockAppLocked.mockReturnValue(false);
   });
 });

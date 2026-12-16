@@ -21,6 +21,7 @@ import { useLockStore } from './src/store/lockStore';
 import { useAuthStore } from './src/store/authStore';
 import { LockOverlay } from './src/components/common/LockOverlay';
 import { isE2eStartUrl } from './src/e2e/e2eStart';
+import { setSessionRoute } from './src/navigation/sessionRoute';
 
 // Initialise Sentry before any React rendering.
 // Disabled in dev builds; enabled in production releases.
@@ -173,6 +174,15 @@ function App() {
     await SplashScreen.hideAsync();
   }, []);
 
+  // The lock overlay and the API interceptor both live outside the session stack and need
+  // to know whether an unlock screen is in front. The focused leaf route is the only honest
+  // source for that; AppGate's initial entry is not, because the stack changes routes as the
+  // session opens. Published from the container itself so every navigation is covered.
+  const publishSessionRoute = useCallback(() => {
+    const route = navigationRef.getCurrentRoute() as { name?: string } | undefined;
+    setSessionRoute(route?.name ?? null);
+  }, []);
+
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
       <QueryClientProvider client={queryClient}>
@@ -184,7 +194,9 @@ function App() {
                 theme={isDark ? navDarkTheme : navLightTheme}
                 onReady={() => {
                   navigationIntegration.registerNavigationContainer(navigationRef);
+                  publishSessionRoute();
                 }}
+                onStateChange={publishSessionRoute}
               >
                 <StatusBar style={isDark ? 'light' : 'dark'} />
                 <AppGate />
@@ -201,5 +213,3 @@ function App() {
 // Sentry.wrap adds an error boundary and performance timing around the root
 // component.  It must be the outermost wrapper on the default export.
 export default Sentry.wrap(App);
-
-

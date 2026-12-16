@@ -14,7 +14,7 @@ import {
   useBiometricStore,
 } from '../../store/biometricStore';
 import { hydratePinStore, usePinStore } from '../../store/pinStore';
-import { useLockStore } from '../../store/lockStore';
+import { useSessionEntry } from '../../navigation/useSessionEntry';
 import { useAuthStore } from '../../store/authStore';
 import { useBiometricToggle } from '../../hooks/useBiometricToggle';
 import type { BiometricFailure } from '../../hooks/useBiometricToggle';
@@ -37,17 +37,19 @@ export const BiometricEnrollScreen: React.FC<Props> = ({ navigation }) => {
   // said no, and that offer — after a login — is what the report described as the flow
   // starting on the wrong screen.
   const declinedKnown = useSyncExternalStore(subscribeBiometricAnswering, isBiometricAnswerKnown);
-  const { setUnlocked } = useLockStore();
   const { needsOnboarding } = useAuthStore();
+  const [entryError, setEntryError] = useState(false);
+
+  const handleEntryFailure = useCallback(() => {
+    setEntryError(true);
+  }, []);
+  const { enter } = useSessionEntry(navigation, handleEntryFailure);
 
   /** The PIN path satisfied the lock: continue into the app without asking again. */
   const unlockAndEnter = useCallback(() => {
-    setUnlocked();
-    navigation.reset({
-      index: 0,
-      routes: [{ name: needsOnboarding ? 'Onboarding' : 'Main' }],
-    });
-  }, [setUnlocked, needsOnboarding, navigation]);
+    setEntryError(false);
+    enter(needsOnboarding ? 'Onboarding' : 'Main');
+  }, [enter, needsOnboarding]);
   // The hook, not the store, is what checks the device before persisting the choice.
   const { setBiometricEnabled: enableBiometric } = useBiometricToggle();
   // `null` while the device check runs — "we do not know yet" is not "cannot offer".
@@ -133,6 +135,7 @@ export const BiometricEnrollScreen: React.FC<Props> = ({ navigation }) => {
     if (isEnabling) return;
     setIsEnabling(true);
     setErrorReason(null);
+    setEntryError(false);
     // The hook re-checks the device before persisting, so the setting cannot be stored on
     // a device that lost its enrolment between this screen's check and the tap.
     const result = await enableBiometric(true);
@@ -174,6 +177,7 @@ export const BiometricEnrollScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const errorMessage = (() => {
+    if (entryError) return t('SessionUnlockFailed');
     switch (errorReason) {
       case 'hardware':
         return t('BiometricNotAvailable');
@@ -215,6 +219,14 @@ export const BiometricEnrollScreen: React.FC<Props> = ({ navigation }) => {
 
           <Text style={[styles.title, { color: ink }]}>{t('BiometricEnrollTitle')}</Text>
           <Text style={[styles.subtitle, { color: ink2 }]}>{t('BiometricNotAvailable')}</Text>
+
+          {entryError && (
+            <ErrorBanner
+              visible
+              message={t('SessionUnlockFailed')}
+              onDismiss={() => setEntryError(false)}
+            />
+          )}
 
           <GlassCard dark={dark} radius={20} style={styles.card}>
             <Pressable
@@ -259,7 +271,10 @@ export const BiometricEnrollScreen: React.FC<Props> = ({ navigation }) => {
         <ErrorBanner
           visible={!!errorMessage}
           message={errorMessage}
-          onDismiss={() => setErrorReason(null)}
+          onDismiss={() => {
+            setErrorReason(null);
+            setEntryError(false);
+          }}
         />
 
         <GlassCard dark={dark} radius={20} style={styles.card}>

@@ -47,7 +47,13 @@ export const PlanListScreen: React.FC<Props> = ({ navigation }) => {
     setRefreshing(false);
   };
 
-  if (isLoading) return <LoadingIndicator />;
+  if (isLoading) {
+    return (
+      <GlassScreen dark={dark}>
+        <LoadingIndicator />
+      </GlassScreen>
+    );
+  }
 
   const activePlans = (plans ?? []).filter((p) => !p.isArchived);
 

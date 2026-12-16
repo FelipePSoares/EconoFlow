@@ -2,6 +2,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import i18n from '../i18n';
 import { useAuthStore } from '../store/authStore';
 import { useProjectStore } from '../store/projectStore';
+import { useLockStore } from '../store/lockStore';
 import { addBreadcrumb } from '../monitoring/sentry';
 import { queryClient } from './queryClient';
 import { isSessionOnUnlockScreen } from '../navigation/sessionRoute';
@@ -85,7 +86,10 @@ apiClient.interceptors.response.use(
     // its refresh is refused, `clearAuth()` runs, and the gate unmounts while the system dialog
     // is still open — so the app never opens. The request still fails for its caller; the
     // session is left for the customer to unlock, which is the only thing that can end it.
-    const keepSession = isSessionOnUnlockScreen();
+    // The route tells us about the opening screens; the overlay is not a route, so the lock
+    // itself is the other half of "a lock screen is in front". A refresh that fails while the
+    // in-app lock is asking for the customer must not replace that lock with Login.
+    const keepSession = isSessionOnUnlockScreen() || useLockStore.getState().isLocked;
 
     if (!refreshToken) {
       isRefreshing = false;

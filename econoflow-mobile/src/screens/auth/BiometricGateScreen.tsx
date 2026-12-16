@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, ActivityIndicator } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -18,15 +18,19 @@ import {
   subscribePinAnswering,
   usePinStore,
 } from '../../store/pinStore';
-import { useLockStore } from '../../store/lockStore';
 import { useBiometricUnlock } from '../../hooks/useBiometricUnlock';
+import { useSessionEntry } from '../../navigation/useSessionEntry';
 import { trace } from '../../diagnostics/trace';
 
 import { GlassScreen } from '../../components/common/GlassScreen';
 import { GlassCard } from '../../components/common/GlassCard';
+import { ErrorBanner } from '../../components/common/ErrorBanner';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
 
 type Props = NativeStackScreenProps<SessionParamList, 'BiometricGate'>;
+
+/** How many times the gate asks for a prompt that never opened, before showing the fallback. */
+const MAX_PROMPT_OPEN_ATTEMPTS = 3;
 
 /**
  * The unlock screen of a session (#1052).
@@ -46,7 +50,7 @@ export const BiometricGateScreen: React.FC<Props> = ({ navigation }) => {
   const { dark, ink, ink2 } = useAuroraSkin();
   const { clearAuth, needsOnboarding } = useAuthStore();
   const { hasPin } = usePinStore();
-  const { setUnlocked } = useLockStore();
+  const [entryError, setEntryError] = useState(false);
 
   // ── What the device stores is what decides (#1116) ──────────────────────────
   //
@@ -93,21 +97,22 @@ export const BiometricGateScreen: React.FC<Props> = ({ navigation }) => {
     void hydrateBiometricStore();
   }, []);
 
+  const handleEntryFailure = useCallback(() => setEntryError(true), []);
+  const { enter } = useSessionEntry(navigation, handleEntryFailure);
+
   const enterApp = useCallback(() => {
-    setUnlocked();
+    setEntryError(false);
     const target = needsOnboarding ? 'Onboarding' : 'Main';
     // The unlock is the event every restart report turns on: it says whether the sensor was
     // answered and which route the session was reset to.
     trace('biometric.enter-app', { target, focused: navigation.isFocused() });
-    navigation.reset({ index: 0, routes: [{ name: target }] });
-  }, [setUnlocked, needsOnboarding, navigation]);
+    enter(target);
+  }, [enter, needsOnboarding, navigation]);
 
   // `autoPrompt: false`: the prompt is owned by the effect below, which first decides
   // whether this device can use biometrics at all. Letting the hook fire would show a
   // system dialog on a device with no PIN, no sensor or biometrics switched off.
   const unlock = useBiometricUnlock(enterApp, { escapeAvailable: false, autoPrompt: false });
-
-  const promptedOnce = useRef(false);
 
   const answersKnown = pinKnown && biometricKnown;
 
@@ -148,26 +153,48 @@ export const BiometricGateScreen: React.FC<Props> = ({ navigation }) => {
     // reading `unlock` here would re-run the handover for every render of the hook.
   }, [pinIsTheWay, hasPin, navigation]);
 
-  // The gate's own prompt can be cancelled before it reaches the sensor, and it must then be
-  // asked again (#1116 — the restart case).
-  //
-  // React runs every mount effect once, and repeats them when there is state to replay; the
-  // hook's attempt is deferred by a task (its `attemptId` ledger is reset by the cleanup that
-  // replay runs), so that first request can end as "stale" and return without opening the
-  // dialog. Measured on a relaunch: `session.mount {entry: BiometricGate}` → a black screen →
-  // the suite's 60 s timeout, with no prompt line in the trail at all.
-  //
-  // Re-arming on `unlock.prompting` covers exactly that: the hook reports the prompt it is
-  // opening, and an attempt that never got there leaves it `false`, which brings this effect
-  // back. A prompt that *is* opening sets it `true`, so this cannot loop.
+  // The automatic attempt is not "requested" until it actually starts. React can replay the
+  // mount effects and reset the hook's attempt ledger after the deferred task was scheduled;
+  // the request then returns as stale without ever setting `prompting`. A one-shot flag would
+  // leave the gate waiting for a dialog that was never shown. Instead, re-ask while no attempt
+  // has actually started. Once one has, `attemptCount` ends this loop: whatever it produced
+  // (prompt, hardware refusal, dismissal) belongs to this attempt and must not be repeated
+  // automatically.
   useEffect(() => {
     if (!answersKnown || pinIsTheWay) return;
-    trace('gate.prompt-effect', { answersKnown, promptedOnce: promptedOnce.current });
-    if (!promptedOnce.current) {
-      promptedOnce.current = true;
-      void unlockRef.current.prompt();
+    if (unlock.attemptCount > 0 || unlock.prompting || unlock.unavailable || unlock.exhausted) {
+      return;
     }
-  }, [answersKnown, pinIsTheWay, unlock.prompting]);
+
+    let cancelled = false;
+    const requestPrompt = async () => {
+      let requests = 0;
+      while (!cancelled && requests < MAX_PROMPT_OPEN_ATTEMPTS) {
+        const latest = unlockRef.current;
+        if (latest.attemptCount > 0 || latest.prompting || latest.unavailable || latest.exhausted) {
+          return;
+        }
+        requests += 1;
+        trace('gate.prompt-effect', { answersKnown, attempt: requests });
+        // `false` means the scheduled attempt never started (it was stale before opening).
+        // Keep asking while that is true, returning as soon as an attempt really runs.
+        const reachedSensor = await latest.prompt();
+        if (reachedSensor || cancelled) return;
+      }
+    };
+
+    void requestPrompt();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    answersKnown,
+    pinIsTheWay,
+    unlock.attemptCount,
+    unlock.prompting,
+    unlock.unavailable,
+    unlock.exhausted,
+  ]);
 
   // What the gate decides, once per value that changes it.
   useEffect(() => {
@@ -194,17 +221,6 @@ export const BiometricGateScreen: React.FC<Props> = ({ navigation }) => {
   // The PIN fallback took over: this screen is on its way out and must not flash behind it.
   if (pinIsTheWay) return null;
 
-  // Nothing to show until the sensor answers once: the prompt is being opened.
-  if (unlock.failures === 0 && !unlock.prompting) {
-    return (
-      <GlassScreen dark={dark}>
-        <View style={styles.container}>
-          <ActivityIndicator size="large" color="#0f76a8" />
-        </View>
-      </GlassScreen>
-    );
-  }
-
   return (
     <GlassScreen dark={dark}>
       <View style={styles.container}>
@@ -224,7 +240,22 @@ export const BiometricGateScreen: React.FC<Props> = ({ navigation }) => {
           {t('BiometricGateSubtitle')}
         </Text>
 
+        {entryError && (
+          <ErrorBanner
+            visible
+            message={t('SessionUnlockFailed')}
+            onDismiss={() => setEntryError(false)}
+            onRetry={enterApp}
+          />
+        )}
+
         <GlassCard dark={dark} radius={20} style={styles.card} testID="biometric-fallback">
+          {unlock.prompting && (
+            <View style={styles.promptingRow} testID="biometric-prompting">
+              <ActivityIndicator color={ink2} />
+            </View>
+          )}
+
           {unlock.lockedOut && (
             <View style={styles.errorSection} testID="biometric-lockout">
               <MaterialCommunityIcons name="lock-alert" size={32} color="#e74c3c" />
@@ -315,6 +346,10 @@ const styles = StyleSheet.create({
     width: '100%',
     padding: 20,
   },
+  promptingRow: {
+    alignItems: 'center',
+    marginBottom: 10,
+  },
   errorSection: {
     alignItems: 'center',
     marginBottom: 20,
@@ -354,6 +389,3 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 });
-
-
-

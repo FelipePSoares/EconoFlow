@@ -52,12 +52,14 @@ export interface BiometricUnlock {
   lockedOut: boolean;
   /** A prompt is on screen. */
   prompting: boolean;
+  /** How many attempts actually started (not merely requested it); a hardware refusal counts. */
+  attemptCount: number;
   /** Whether a PIN may be offered right now. */
   canUsePin: boolean;
-  /** Opens the prompt (the automatic first attempt). */
-  prompt: () => Promise<void>;
+  /** Opens the prompt (the automatic first attempt). Resolves whether an attempt reached the sensor. */
+  prompt: () => Promise<boolean>;
   /** A user-initiated attempt: clears the lockout and opens a new prompt. */
-  retry: () => Promise<void>;
+  retry: () => Promise<boolean>;
 }
 
 export interface BiometricUnlockOptions {
@@ -82,6 +84,10 @@ export const useBiometricUnlock = (
   const [unavailable, setUnavailable] = useState(false);
   const [lockedOut, setLockedOut] = useState(false);
   const [prompting, setPrompting] = useState(false);
+  // An attempt that never got as far as `prompting` (the scheduled task was stale, the screen
+  // was remounted before it ran) must not look like an attempt the customer saw. The gate
+  // uses this to decide whether to ask again, instead of treating the request as an answer.
+  const [attemptCount, setAttemptCount] = useState(0);
   // Which attempt is current: a stale one that settles late must not touch the state.
   const attemptId = useRef(0);
   const mounted = useRef(true);
@@ -128,7 +134,7 @@ export const useBiometricUnlock = (
     };
   }, []);
 
-  const runPrompt = useCallback(async (explicit: boolean): Promise<void> => {
+  const runPrompt = useCallback(async (explicit: boolean): Promise<boolean> => {
     // A new attempt is allowed even while an older one is still in flight: dismissing the
     // system dialog does not always settle the native promise, and a stuck flag would lock
     // the sensor out of the app for the rest of the session. The busy state is driven by
@@ -138,7 +144,7 @@ export const useBiometricUnlock = (
     trace('biometric.prompt.requested', { explicit, failures });
     if (!explicit && failures >= MAX_BIOMETRIC_FAILURES) {
       trace('biometric.prompt.skipped', { reason: 'exhausted', failures });
-      return;
+      return false;
     }
     const attempt = ++attemptId.current;
     // Opened on the next tick: the automatic attempt runs from an effect, and the busy
@@ -146,9 +152,10 @@ export const useBiometricUnlock = (
     await new Promise((resolve) => { setTimeout(resolve, 0); });
     if (!mounted.current || attempt !== attemptId.current) {
       trace('biometric.prompt.skipped', { reason: 'stale', mounted: mounted.current, attempt });
-      return;
+      return false;
     }
     setPrompting(true);
+    setAttemptCount((previous) => previous + 1);
     // The user is trying again: the next failure must be judged on its own merits.
     setLockedOut(false);
 
@@ -169,21 +176,21 @@ export const useBiometricUnlock = (
     // A newer attempt owns the busy state: it must not be cleared from under it.
     if (!mounted.current || attempt !== attemptId.current) {
       trace('biometric.prompt.skipped', { reason: 'stale-after-device', attempt });
-      return;
+      return true;
     }
 
     if (!checked) {
       // The lock stays and the sensor can be asked again; a real refusal below still
       // counts towards the attempts.
       setPrompting(false);
-      return;
+      return true;
     }
 
     if (!hasHardware || !isEnrolled) {
       // Final for the caller: the PIN takes over (`BiometricGateScreen`).
       setPrompting(false);
       setUnavailable(true);
-      return;
+      return true;
     }
 
     try {
@@ -200,18 +207,18 @@ export const useBiometricUnlock = (
       } else {
         trace('biometric.result', { success: false, error: result.error, attempt });
       }
-      if (!mounted.current) return;
+      if (!mounted.current) return true;
 
       if (result.success) {
         onUnlockedRef.current();
-        return;
+        return true;
       }
 
       // The system dismissed the prompt for us (the app left the foreground, a system screen
       // covered it): no failed attempt, and the way back asks again.
       if (COMPLETED_WITHOUT_ANSWER.has(result.error ?? '')) {
         interrupted.current = true;
-        return;
+        return true;
       }
 
       interrupted.current = false;
@@ -225,6 +232,7 @@ export const useBiometricUnlock = (
     } finally {
       if (mounted.current && attempt === attemptId.current) setPrompting(false);
     }
+    return true;
   }, [failures, t]);
 
   const exhausted = failures >= MAX_BIOMETRIC_FAILURES;
@@ -284,6 +292,7 @@ export const useBiometricUnlock = (
     unavailable,
     lockedOut,
     prompting,
+    attemptCount,
     canUsePin,
     prompt,
     retry,

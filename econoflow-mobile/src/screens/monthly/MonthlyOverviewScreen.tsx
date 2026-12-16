@@ -133,7 +133,16 @@ export const MonthlyOverviewScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
-  if ((loadingCats && !categories) || (loadingInc && !incomes)) return <LoadingIndicator />;
+  if ((loadingCats && !categories) || (loadingInc && !incomes)) {
+    // The tab roots own their aurora/blur backdrop. A bare indicator during loading is the
+    // navigation container's flat colour with the tab bar below it, which reads as a different
+    // app and hides the wait inside a layout glitch.
+    return (
+      <GlassScreen dark={dark}>
+        <LoadingIndicator />
+      </GlassScreen>
+    );
+  }
 
   const isFetchingData = fetchingCats || fetchingIncs;
 

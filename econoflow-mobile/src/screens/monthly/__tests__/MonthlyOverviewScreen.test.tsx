@@ -429,3 +429,42 @@ describe('MonthlyOverviewScreen — top inset', () => {
     expect(contentPaddingTop()).toBeLessThanOrEqual(height * 0.2);
   });
 });
+
+describe('MonthlyOverviewScreen – loading keeps the signed-in backdrop', () => {
+  it('renders the loading state inside GlassScreen instead of a bare tab surface', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const projectStore = jest.requireMock('../../../store/projectStore') as any;
+    projectStore.useProjectStore.mockImplementation(() => makeProjectStore('Manager'));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const categories = jest.requireMock('../../../hooks/useCategories') as any;
+    categories.useCategoriesForMonth.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isFetching: true,
+      isError: false,
+      refetch: jest.fn(),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const incomes = jest.requireMock('../../../hooks/useIncomes') as any;
+    incomes.useIncomesForMonth.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isFetching: true,
+      isError: false,
+      refetch: jest.fn(),
+    });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const GlassScreen = (jest.requireMock('../../../components/common/GlassScreen') as any).GlassScreen as jest.Mock;
+    GlassScreen.mockClear();
+
+    await act(async () => {
+      render(<MonthlyOverviewScreen navigation={mockNavigation} />);
+    });
+
+    // The loading branch is still the Overview tab: the aurora/blur backdrop must be there,
+    // not just the navigation container's flat colour with the tab bar below it.
+    expect(GlassScreen).toHaveBeenCalled();
+  });
+});

@@ -11,18 +11,28 @@
  * dependency: this module knows nothing about React or navigation.
  */
 let currentRouteName: string | null = null;
+let sessionRunning = false;
 
 /** The routes a session opens on: the lock screens, before the app itself. */
 const UNLOCK_ROUTES: ReadonlySet<string> = new Set(['BiometricGate', 'PinEntry', 'PinSetup']);
 
+const listeners = new Set<() => void>();
+
+const notify = (): void => {
+  for (const listener of Array.from(listeners)) listener();
+};
+
 /**
- * Records the route a session stack is on.
+ * Records the route the root navigator is focused on.
  *
- * Called from `SessionNavigator` on every state change, and cleared when the session goes
- * away, so a stale value can never outlive the stack that wrote it.
+ * `App` calls this from the root `NavigationContainer` on ready and on every state change, so
+ * the value follows the actual focused leaf (the gate, Main, the running tab screen) instead
+ * of the session's initial entry.
  */
 export const setSessionRoute = (routeName: string | null): void => {
+  if (currentRouteName === routeName) return;
   currentRouteName = routeName;
+  notify();
 };
 
 /** The route the session stack is showing, or `null` when no session is mounted. */
@@ -36,3 +46,38 @@ export const getSessionRoute = (): string | null => currentRouteName;
  */
 export const isSessionOnUnlockScreen = (): boolean =>
   currentRouteName !== null && UNLOCK_ROUTES.has(currentRouteName);
+
+/**
+ * Whether the signed-in app is now running behind the lock overlay.
+ *
+ * A focused route is not enough to prove that: at cold start the navigation tree can still
+ * show the previous screen while `AppGate` waits for the lock stores, and the unlock gate
+ * has not mounted yet. Only the signed-in tree itself can say that it is running, which is
+ * why `MainNavigator` sets this on mount and clears it on unmount. The overlay must not ask
+ * for a sensor while this is false — the gate owns that prompt.
+ */
+export const setSessionRunning = (running: boolean): void => {
+  if (sessionRunning === running) return;
+  sessionRunning = running;
+  notify();
+};
+
+/** Whether the signed-in tree is mounted. */
+export const isSessionRunning = (): boolean => sessionRunning;
+
+/**
+ * Whether the in-app lock may show its own sensor prompt.
+ *
+ * The overlay is for a session that is already running. While the session is still opening
+ * (or an unlock screen is the focused route) the gate/PIN screens own the prompt.
+ */
+export const isSessionPromptAllowed = (): boolean =>
+  sessionRunning && !isSessionOnUnlockScreen();
+
+/** Subscribes to route and running-session changes. */
+export const subscribeSessionState = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};

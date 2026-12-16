@@ -5,6 +5,7 @@ import { LockOverlay } from '../LockOverlay';
 import { useAuthStore } from '../../../store/authStore';
 import { useBiometricStore } from '../../../store/biometricStore';
 import { usePinStore } from '../../../store/pinStore';
+import { setSessionRoute, setSessionRunning } from '../../../navigation/sessionRoute';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k }),
@@ -102,6 +103,8 @@ jest.mock('../../../store/lockStore', () => ({
 describe('LockOverlay', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setSessionRunning(true);
+    setSessionRoute('MonthlyOverview');
     useAuthStore.setState({ accessToken: null, refreshToken: null, user: null, isAuthenticated: false });
     useBiometricStore.setState({ biometricEnabled: true, hydrated: true });
     usePinStore.setState({ pinHash: 'hash:1234', hasPin: true, pinLength: 4 });
@@ -118,7 +121,6 @@ describe('LockOverlay', () => {
       user: { id: 'user-a', firstName: 'A' } as never,
       isAuthenticated: true,
     });
-
     await render(<LockOverlay />);
 
     // The prompt is opened on a task; give it a moment, then assert the keypad is absent.
