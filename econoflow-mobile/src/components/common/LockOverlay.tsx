@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react';
 import { AppState, AppStateStatus, StyleSheet, View, TouchableOpacity } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -9,7 +9,10 @@ import { useBiometricStore } from '../../store/biometricStore';
 import { usePinStore } from '../../store/pinStore';
 import { useLockStore } from '../../store/lockStore';
 import { useAuthStore } from '../../store/authStore';
-import { isSessionOnUnlockScreen } from '../../navigation/sessionRoute';
+import {
+  isSessionPromptAllowed,
+  subscribeSessionState,
+} from '../../navigation/sessionRoute';
 import { GlassScreen } from './GlassScreen';
 import { GlassCard } from './GlassCard';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
@@ -108,6 +111,14 @@ export const LockOverlay: React.FC = () => {
   const isLocked = useLockStore((s) => s.isLocked);
   const { clearAuth, isAuthenticated } = useAuthStore();
   const { clearBiometric } = useBiometricStore();
+  // The overlay is for an already-running session. The unlock gate owns the first sensor
+  // request, and this must react when the session moves between screens instead of reading
+  // the route once at render/effect time.
+  const sessionPromptAllowed = useSyncExternalStore(
+    subscribeSessionState,
+    isSessionPromptAllowed,
+    isSessionPromptAllowed,
+  );
 
   const [mode, setMode] = useState<'biometric' | 'pin'>(
     !biometricEnabled || !hasPin ? 'pin' : 'biometric'
@@ -117,6 +128,7 @@ export const LockOverlay: React.FC = () => {
   const [attempts, setAttempts] = useState(0);
   const [biometricAttempts, setBiometricAttempts] = useState(0);
   const inFlightRef = useRef(false);
+  const attemptIdRef = useRef(0);
   const mountedRef = useRef(true);
   // The foreground state this overlay last saw, so only a background → active transition
   // re-opens the prompt (not every AppState event, e.g. Android's `blur`/`focus`).
@@ -135,6 +147,7 @@ export const LockOverlay: React.FC = () => {
   const attemptBiometric = useCallback(async (): Promise<void> => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    const attempt = ++attemptIdRef.current;
     try {
       // The two native checks get their own guard: a module that cannot answer is the same
       // outcome for the user as "no sensor on this device", and must land on the PIN.
@@ -145,7 +158,8 @@ export const LockOverlay: React.FC = () => {
       } catch {
         canPrompt = false;
       }
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || attempt !== attemptIdRef.current) return;
+      if (!isSessionPromptAllowed()) return;
 
       if (!canPrompt) {
         // No sensor to use: the PIN is the lock by itself, no attempt spent.
@@ -159,7 +173,7 @@ export const LockOverlay: React.FC = () => {
         cancelLabel: t('ButtonCancel'),
         disableDeviceFallback: false,
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || attempt !== attemptIdRef.current) return;
 
       if (result.success) {
         setUnlocked();
@@ -175,9 +189,11 @@ export const LockOverlay: React.FC = () => {
       setBiometricAttempts((previous) => previous + 1);
       setMode('pin');
     } catch {
-      if (mountedRef.current) setBiometricAttempts((previous) => previous + 1);
+      if (mountedRef.current && attempt === attemptIdRef.current) {
+        setBiometricAttempts((previous) => previous + 1);
+      }
     } finally {
-      inFlightRef.current = false;
+      if (attempt === attemptIdRef.current) inFlightRef.current = false;
     }
   }, [setUnlocked, t]);
 
@@ -196,16 +212,18 @@ export const LockOverlay: React.FC = () => {
   useEffect(() => {
     // Signed out: nothing to unlock, and no dialog over the Login screen.
     if (!isAuthenticated) return;
-    // The session's unlock gate owns the sensor while it is the screen in front (#1116). The
-    // overlay is mounted by `App` for the whole tree, so without this it opened its *own*
-    // prompt on a relaunch: two dialogs for one sensor, the customer's answer going to one of
-    // them, and a prompt the system cancelled for the other. The gate hands the session over
-    // by marking it unlocked, which re-runs this effect — the overlay's prompt is then the one
-    // a session that is already running gets, when it is locked again later (backgrounding).
-    if (isSessionOnUnlockScreen()) return;
+    // The session's unlock gate owns the sensor until Main is running (#1116). The overlay is
+    // mounted by `App` for the whole tree, so without this it opened its *own* prompt on a
+    // relaunch: two dialogs for one sensor, the customer's answer going to one of them, and a
+    // prompt the system cancelled for the other. This is reactive: when the route or the
+    // running-session state changes, a prompt that was merely scheduled is removed.
+    if (!sessionPromptAllowed) return;
     if (!biometricEnabled || !hasPin) return;
 
     const prompt = () => {
+      // The timeout may fire after a navigation that happened outside this component's
+      // render (a focus transition, a sign-out, the next session starting).
+      if (!isSessionPromptAllowed()) return;
       // Never a second prompt on top of one the customer has not answered yet: the OS would
       // stack the dialogs and the second would be answered by the first dismissal.
       if (inFlightRef.current) return;
@@ -227,9 +245,18 @@ export const LockOverlay: React.FC = () => {
     return () => {
       clearTimeout(task);
       subscription.remove();
+      // Ownership moved away from the running session (or the lock changed): a prompt that
+      // is still resolving must not be allowed to unlock, and the next owner starts clean.
+      attemptIdRef.current += 1;
+      inFlightRef.current = false;
+      try {
+        void LocalAuthentication.cancelAuthenticate?.()?.catch(() => undefined);
+      } catch {
+        // Best effort: nothing to clean up if the module cannot cancel.
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, biometricEnabled, hasPin, isLocked]);
+  }, [isAuthenticated, biometricEnabled, hasPin, isLocked, sessionPromptAllowed]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -300,7 +327,7 @@ export const LockOverlay: React.FC = () => {
   // already running; while the gate is in front, the gate is what the customer answers.
   if (!isAuthenticated) return null;
 
-  if (isSessionOnUnlockScreen()) return null;
+  if (!sessionPromptAllowed) return null;
 
   return (
     <View style={StyleSheet.absoluteFill} testID="lock-overlay">

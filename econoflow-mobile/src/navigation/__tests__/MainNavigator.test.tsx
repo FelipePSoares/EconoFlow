@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { MainNavigator } from '../MainNavigator';
+import { isSessionRunning, setSessionRunning } from '../sessionRoute';
 
 // ─── Icon / gradient mocks ────────────────────────────────────────────────────
 
@@ -212,6 +213,22 @@ describe('MainNavigator – always paints (#1116)', () => {
     );
 
     expect(screen.getByTestId('overview-screen')).toBeTruthy();
+  });
+});
+
+describe('MainNavigator – opens the running-session gate for the lock overlay', () => {
+  it('marks the session as running only while the signed-in tree is mounted', async () => {
+    setSessionRunning(false);
+    const { unmount } = await render(
+      <NavigationContainer>
+        <MainNavigator />
+      </NavigationContainer>,
+    );
+
+    expect(isSessionRunning()).toBe(true);
+
+    await unmount();
+    expect(isSessionRunning()).toBe(false);
   });
 });
 

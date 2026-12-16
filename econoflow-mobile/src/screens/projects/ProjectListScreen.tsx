@@ -71,7 +71,13 @@ export const ProjectListScreen: React.FC<Props> = ({ navigation }) => {
     setRefreshing(false);
   };
 
-  if (isLoading) return <LoadingIndicator />;
+  if (isLoading) {
+    return (
+      <GlassScreen dark={dark}>
+        <LoadingIndicator />
+      </GlassScreen>
+    );
+  }
 
   return (
     <GlassScreen dark={dark}>

@@ -65,6 +65,15 @@ jest.mock('../../../components/common/GlassScreen', () => {
   };
 });
 
+jest.mock('../../../components/common/ErrorBanner', () => {
+  const ReactLocal = require('react');
+  const { View } = require('react-native');
+  return {
+    ErrorBanner: ({ visible }: { visible: boolean }) =>
+      visible ? ReactLocal.createElement(View, { testID: 'session-unlock-error' }) : null,
+  };
+});
+
 jest.mock('react-native-paper', () => {
   const ReactLocal = require('react');
   const { Text: RNText, View } = require('react-native');
@@ -192,6 +201,18 @@ describe('BiometricGateScreen – the entrance', () => {
     });
   });
 
+  it('shows actionable fallback controls when the prompt is dismissed instead of spinning', async () => {
+    mockAuthenticateAsync.mockResolvedValue({ success: false, error: 'user_cancel' });
+
+    await render(<BiometricGateScreen navigation={mockNavigation} route={mockRoute} />);
+
+    // The prompt was shown and dismissed by the customer. No attempt failed, but that is not
+    // "still opening": the screen has to offer the way forward instead of a permanent spinner.
+    await waitFor(() => expect(mockAuthenticateAsync).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('biometric-fallback')).toBeTruthy();
+    expect(mockReset).not.toHaveBeenCalled();
+  });
+
   it('says so when the system locked the sensor out', async () => {
     mockAuthenticateAsync.mockResolvedValue({ success: false, error: 'lockout' });
 
@@ -220,6 +241,21 @@ describe('BiometricGateScreen – the entrance', () => {
     expect(mockReset).not.toHaveBeenCalledWith({ index: 0, routes: [{ name: 'Auth' }] });
   });
 
+  it('shows a retry when the navigator never reaches the target route', async () => {
+    const stuckReset = jest.fn();
+    const stuckNavigation = {
+      reset: stuckReset,
+      isFocused: () => true,
+      addListener: jest.fn(() => jest.fn()),
+      getState: () => ({ index: 0, routes: [{ name: 'BiometricGate' }] }),
+    } as unknown as React.ComponentProps<typeof BiometricGateScreen>['navigation'];
+
+    await render(<BiometricGateScreen navigation={stuckNavigation} route={mockRoute} />);
+
+    await waitFor(() => expect(stuckReset).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId('session-unlock-error')).toBeTruthy();
+  });
+
   it('renders nothing while the stored biometric answer is being read (#1116)', async () => {
     seeStoredState({ ...defaultLockStores(), biometricAnswerKnown: false });
 
@@ -242,4 +278,3 @@ describe('BiometricGateScreen – the entrance', () => {
     expect(mockAuthenticateAsync).not.toHaveBeenCalled();
   });
 });
-

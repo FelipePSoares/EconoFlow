@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
 import {
   TouchableOpacity, StyleSheet, View, useColorScheme,
@@ -17,6 +17,7 @@ import { useQuickAddStore } from '../store/quickAddStore';
 import { useUIStore } from '../store/uiStore';
 import { useAuthStore } from '../store/authStore';
 import { currentMonth } from '../utils/date';
+import { setSessionRunning } from './sessionRoute';
 
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -73,6 +74,14 @@ export const MainNavigator: React.FC = () => {
   const quickAddCategoryId = useQuickAddStore(s => s.categoryId);
   const quickAddDefaultType = useQuickAddStore(s => s.defaultType);
   const quickAddViewedMonth = useQuickAddStore(s => s.viewedMonth);
+
+  // The signed-in tree is the only thing that can prove a session is running. `LockOverlay`
+  // is mounted above it for the whole app; it may prompt for the sensor only after this
+  // tree has actually taken over from the unlock gate, never while the gate is still up.
+  useEffect(() => {
+    setSessionRunning(true);
+    return () => setSessionRunning(false);
+  }, []);
 
   return (
     // The wrapper's `testID` is the signed-in marker of the integration tests (e2e/):

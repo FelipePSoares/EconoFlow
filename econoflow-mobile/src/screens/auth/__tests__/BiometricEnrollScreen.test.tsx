@@ -410,8 +410,8 @@ describe('BiometricEnrollScreen', () => {
 
       await waitFor(() => {
         expect(useBiometricStore.getState().biometricPromptSkipped).toBe(true);
+        expect(mockSetUnlocked).toHaveBeenCalled();
       });
-      expect(mockSetUnlocked).toHaveBeenCalled();
       expect(mockReset).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'Main' }] });
     });
 
@@ -430,8 +430,8 @@ describe('BiometricEnrollScreen', () => {
 
       await waitFor(() => {
         expect(useBiometricStore.getState().biometricPromptSkipped).toBe(true);
+        expect(mockSetUnlocked).toHaveBeenCalled();
       });
-      expect(mockSetUnlocked).toHaveBeenCalled();
       expect(mockReset).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'Main' }] });
     });
 
@@ -451,7 +451,6 @@ describe('BiometricEnrollScreen', () => {
     });
   });
 });
-
 
 
 

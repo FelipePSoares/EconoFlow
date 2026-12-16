@@ -625,6 +625,7 @@
   "BiometricGateTitle": "Unlock EconoFlow",
   "SessionStarting": "Starting your session",
   "SessionUnlocking": "Unlocking the app",
+  "SessionUnlockFailed": "The app could not open. Please try again.",
   "BiometricGateSubtitle": "Authenticate to continue",
   "BiometricPromptReason": "Authenticate to access your finances",
   "BiometricNotAvailable": "Biometrics not available on this device",
@@ -668,4 +669,3 @@
   "AttachmentTakePhoto": "Take or choose photo",
   "ConfirmDeleteAttachment": "Remove this attachment? This cannot be undone."
 }
-

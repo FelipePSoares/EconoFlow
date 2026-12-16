@@ -292,12 +292,14 @@ describe('BiometricGateScreen – the stored answers (#1116)', () => {
       });
     }
 
-    // The sensor is still the way in: no keypad, no fallback card, no forced PIN.
+    // The sensor is still the way in: no keypad, no forced PIN. The gate may show its retry
+    // actions once a prompt has been dismissed; what it must not do is treat the dismissal as
+    // three failed attempts and hand over to the keypad.
     expect(mockReset).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('biometric-fallback')).toBeNull();
+    expect(screen.queryByTestId('pin-keypad')).toBeNull();
+    expect(screen.getByTestId('biometric-fallback')).toBeTruthy();
     expect(mockSetUnlocked).not.toHaveBeenCalled();
   });
 });
-
 
 
