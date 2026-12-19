@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using EasyFinance.Persistence;
@@ -65,6 +66,19 @@ namespace EasyFinance.Server.Tests
                 Environment.SetEnvironmentVariable("EasyFinanceDB", previous);
             }
         }
+
+        private static IReadOnlyList<(string Id, Type? Context)> MigrationTypes()
+            => typeof(EasyFinanceDatabaseContext).Assembly
+                .GetTypes()
+                .Where(t => !t.IsAbstract && typeof(Migration).IsAssignableFrom(t))
+                .Select(t => new
+                {
+                    Id = t.GetCustomAttribute<MigrationAttribute>()?.Id,
+                    Context = t.GetCustomAttribute<DbContextAttribute>()?.ContextType
+                })
+                .Where(m => m.Id is not null)
+                .Select(m => (m.Id!, m.Context))
+                .ToList();
 
         [Theory]
         [MemberData(nameof(Contexts))]
@@ -135,32 +149,19 @@ namespace EasyFinance.Server.Tests
         }
 
         [Fact]
-        public void BothContexts_ShouldHaveExactlyOneMigration_WithTheIdsProductionRecords()
+        public void TheBaselineMigrations_ShouldKeepTheIdsAndContextsProductionRecords()
         {
             // The IDs are already in production's __EFMigrationsHistory. Moving the files
             // must not renumber them, or every future `Database.Migrate()` would try to
-            // re-apply a baseline that is already there.
-            var migrations = typeof(EasyFinanceDatabaseContext).Assembly
-                .GetTypes()
-                .Where(t => !t.IsAbstract && typeof(Migration).IsAssignableFrom(t))
-                .Select(t => new
-                {
-                    Id = t.GetCustomAttribute<MigrationAttribute>()?.Id,
-                    Context = t.GetCustomAttribute<DbContextAttribute>()?.ContextType
-                })
-                .Where(m => m.Id is not null)
-                .ToList();
+            // re-apply a baseline that is already there. Additive migrations may follow.
+            var migrations = MigrationTypes();
 
-            migrations.Should().HaveCount(2, "one baseline per context, no more");
-
-            migrations.Select(m => m.Id).Should().BeEquivalentTo(
-                ["20261012185544_InitialPostgresBaseline", "20261012190723_InitialPostgresBaseline"],
-                "these are the ids production already has recorded; renumbering them "
-                + "would make the app attempt to re-apply a baseline that exists");
-
-            migrations.Select(m => m.Context).Should().BeEquivalentTo(
-                [typeof(EasyFinanceDatabaseContext), typeof(MyKeysContext)],
-                "each context needs its own migration for the schema to be complete");
+            migrations.Should().ContainSingle(
+                m => m.Id == "20261012185544_InitialPostgresBaseline" && m.Context == typeof(EasyFinanceDatabaseContext),
+                "the application baseline id is recorded in production and must not be renumbered");
+            migrations.Should().ContainSingle(
+                m => m.Id == "20261012190723_InitialPostgresBaseline" && m.Context == typeof(MyKeysContext),
+                "the Data Protection baseline id is recorded in production and must not be renumbered");
         }
 
         [Theory]
@@ -184,15 +185,25 @@ namespace EasyFinance.Server.Tests
 
             var discovered = context.Database.GetMigrations().ToList();
 
-            var expected = contextType == typeof(EasyFinanceDatabaseContext)
-                ? "20261012185544_InitialPostgresBaseline"
-                : "20261012190723_InitialPostgresBaseline";
+            const string appBaseline = "20261012185544_InitialPostgresBaseline";
+            const string keysBaseline = "20261012190723_InitialPostgresBaseline";
 
-            discovered.Should().Equal(
-                [expected],
-                $"{contextType.Name} must discover only its own migration. Discovering the "
-                + "other context's migration makes Migrate() record it without applying it, "
-                + "which silently skips that context's whole schema");
+            if (contextType == typeof(MyKeysContext))
+            {
+                discovered.Should().Equal(
+                    [keysBaseline],
+                    "the Data Protection context must discover only its own migration. Discovering "
+                    + "EasyFinanceDatabaseContext's migration makes Migrate() record it without "
+                    + "applying it");
+                return;
+            }
+
+            discovered.Should().Contain(
+                appBaseline,
+                "the application context must discover its own migrations");
+            discovered.Should().NotContain(
+                keysBaseline,
+                "a nested namespace would make EasyFinanceDatabaseContext absorb the MyKeys baseline");
         }
 
         [Fact]
@@ -225,20 +236,25 @@ namespace EasyFinance.Server.Tests
         }
 
         [Fact]
-        public void ThereShouldBeNoSqlServerMigrationsLeft()
+        public void NoMigration_ShouldPredateItsContextPostgresBaseline()
         {
             // The SQL Server set was 36 migrations, none of which production records.
             // Their .Designer.cs files each contain [DbContext] and a full model snapshot,
-            // so leaving them would also mean two competing snapshots per context.
-            var sqlServerMigrationIds = typeof(EasyFinanceDatabaseContext).Assembly
-                .GetTypes()
-                .Where(t => !t.IsAbstract && typeof(Migration).IsAssignableFrom(t))
-                .Select(t => t.GetCustomAttribute<MigrationAttribute>()?.Id)
-                .Where(id => id is not null && !id.Contains("InitialPostgresBaseline", StringComparison.Ordinal))
-                .ToList();
+            // so leaving them would also mean two competing snapshots per context. They all
+            // sorted before the PostgreSQL baselines; additive migrations must sort after.
+            const string appBaseline = "20261012185544_InitialPostgresBaseline";
+            const string keysBaseline = "20261012190723_InitialPostgresBaseline";
 
-            sqlServerMigrationIds.Should().BeEmpty(
-                "every remaining migration must be a PostgreSQL baseline");
+            foreach (var (id, context) in MigrationTypes())
+            {
+                var baseline = context == typeof(MyKeysContext) ? keysBaseline : appBaseline;
+                if (id == baseline)
+                    continue;
+
+                string.CompareOrdinal(id, baseline).Should().BePositive(
+                    $"migration '{id}' sorts before its PostgreSQL baseline, which is the "
+                    + "signature of a leftover SQL Server-era migration");
+            }
         }
     }
 }

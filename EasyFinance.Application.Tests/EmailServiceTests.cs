@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using EasyFinance.Application.DTOs.BackgroundService.Email;
 using EasyFinance.Application.Features.EmailService;
@@ -18,6 +19,7 @@ namespace EasyFinance.Application.Tests
         private readonly Mock<IEmailSender> emailSenderMock;
         private readonly Mock<IUserService> userServiceMock;
         private readonly Mock<UserManager<User>> userManagerMock;
+        private readonly Channel<EmailRequest> channel = Channel.CreateUnbounded<EmailRequest>();
         private readonly EmailService emailService;
 
         public EmailServiceTests()
@@ -34,7 +36,8 @@ namespace EasyFinance.Application.Tests
             this.emailService = new EmailService(
                 this.emailSenderMock.Object,
                 this.userServiceMock.Object,
-                this.userManagerMock.Object);
+                this.userManagerMock.Object,
+                this.channel);
         }
 
         [Fact]
@@ -132,6 +135,62 @@ namespace EasyFinance.Application.Tests
             }
 
             this.userManagerMock.Verify(m => m.FindByEmailAsync(user.Email!), Times.AtLeastOnce);
+        }
+
+        [Fact]
+        public async Task SendNotificationEmailAsync_ShouldEnqueueRenderedEmailWithNotificationId()
+        {
+            var user = new UserBuilder().AddLanguage("en-US").Build();
+            this.userManagerMock
+                .Setup(m => m.FindByEmailAsync(user.Email!))
+                .ReturnsAsync(user);
+            this.userServiceMock
+                .Setup(s => s.GenerateUnsubscribeSignature(It.IsAny<Guid>()))
+                .Returns("sig");
+            var notificationId = Guid.NewGuid();
+
+            var result = await this.emailService.SendNotificationEmailAsync(
+                notificationId,
+                user.Id,
+                user.Email!,
+                EmailTemplates.WelcomeMessage,
+                CultureInfo.InvariantCulture);
+
+            result.Succeeded.Should().BeTrue();
+            this.channel.Reader.TryRead(out var request).Should().BeTrue();
+            request!.NotificationId.Should().Be(notificationId);
+            request.To.Should().ContainSingle().Which.Should().Be(user.Email);
+            request.Subject.Should().Be("Welcome");
+            this.emailSenderMock.Verify(
+                sender => sender.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task SendEmailAsync_WithDefaultTemplate_ShouldSendThroughIdentitySenderAndNotTheQueue()
+        {
+            var user = new UserBuilder().AddLanguage("en-US").Build();
+            this.userManagerMock
+                .Setup(m => m.FindByEmailAsync(user.Email!))
+                .ReturnsAsync(user);
+            this.userServiceMock
+                .Setup(s => s.GenerateUnsubscribeSignature(It.IsAny<Guid>()))
+                .Returns("sig");
+            this.emailSenderMock
+                .Setup(sender => sender.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+                .Returns(Task.CompletedTask);
+
+            var result = await this.emailService.SendEmailAsync(
+                user.Id,
+                user.Email!,
+                EmailTemplates.Default,
+                CultureInfo.InvariantCulture);
+
+            result.Succeeded.Should().BeTrue();
+            this.channel.Reader.Count.Should().Be(0);
+            this.emailSenderMock.Verify(
+                sender => sender.SendEmailAsync(user.Email!, It.IsAny<string>(), It.IsAny<string>()),
+                Times.Once);
         }
     }
 }

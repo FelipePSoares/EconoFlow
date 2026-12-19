@@ -42,4 +42,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="EmailTemplates\en\WelcomeMessage.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="EmailTemplates\en\Default.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

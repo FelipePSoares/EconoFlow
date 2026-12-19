@@ -122,6 +122,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
 
             // Assert
             Assert.True(result.Failed);
+            Assert.Contains(result.Messages, m => m.Description == "Channel 1 failed");
+            Assert.Contains(result.Messages, m => m.Description == "Channel 2 failed");
         }
     }
 }

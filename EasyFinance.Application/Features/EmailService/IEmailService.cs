@@ -10,5 +10,6 @@ namespace EasyFinance.Application.Features.EmailService
     {
         Task<AppResponse> SendEmailAsync(Guid userId, string toEmail, EmailTemplates template, CultureInfo cultureInfo, params (string token, string replaceWith)[] tokens);
         Task<AppResponse> SendEmailAsync(string toEmail, EmailTemplates template, CultureInfo cultureInfo, params (string token, string replaceWith)[] tokens);
+        Task<AppResponse> SendNotificationEmailAsync(Guid notificationId, Guid userId, string toEmail, EmailTemplates template, CultureInfo cultureInfo, params (string token, string replaceWith)[] tokens);
     }
 }

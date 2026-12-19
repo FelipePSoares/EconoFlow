@@ -1,5 +1,6 @@
 using System.Globalization;
 using EasyFinance.Application.BackgroundServices.NotifierBackgroundService.Channels;
+using EasyFinance.Application.DTOs.BackgroundService.Email;
 using EasyFinance.Application.Features.EmailService;
 using EasyFinance.Common.Tests;
 using EasyFinance.Common.Tests.AccessControl;
@@ -30,10 +31,11 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
         {
             // Arrange
             this.mockEmailService
-                .Setup(es => es.SendEmailAsync(
+                .Setup(es => es.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
                     It.IsAny<Guid>(),
                     It.IsAny<string>(),
-                    It.IsAny<DTOs.BackgroundService.Email.EmailTemplates>(),
+                    It.IsAny<EmailTemplates>(),
                     It.IsAny<CultureInfo>(),
                     It.IsAny<(string token, string replaceWith)[]>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -47,6 +49,13 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
 
             // Assert
             Assert.True(result.Succeeded);
+            this.mockEmailService.Verify(es => es.SendNotificationEmailAsync(
+                notification.Id,
+                user.Id,
+                user.Email,
+                EmailTemplates.WelcomeMessage,
+                It.IsAny<CultureInfo>(),
+                It.IsAny<(string token, string replaceWith)[]>()), Times.Once);
         }
 
         [Fact]
@@ -54,10 +63,11 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
         {
             // Arrange
             this.mockEmailService
-                .Setup(es => es.SendEmailAsync(
+                .Setup(es => es.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
                     It.IsAny<Guid>(),
                     It.IsAny<string>(),
-                    It.IsAny<DTOs.BackgroundService.Email.EmailTemplates>(),
+                    It.IsAny<EmailTemplates>(),
                     It.IsAny<CultureInfo>(),
                     It.IsAny<(string token, string replaceWith)[]>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -79,10 +89,11 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
         {
             // Arrange
             this.mockEmailService
-                .Setup(es => es.SendEmailAsync(
+                .Setup(es => es.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
                     It.IsAny<Guid>(),
                     It.IsAny<string>(),
-                    It.IsAny<DTOs.BackgroundService.Email.EmailTemplates>(),
+                    It.IsAny<EmailTemplates>(),
                     It.IsAny<CultureInfo>(),
                     It.IsAny<(string token, string replaceWith)[]>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -101,10 +112,11 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
 
             // Assert
             Assert.True(result.Succeeded);
-            this.mockEmailService.Verify(es => es.SendEmailAsync(
+            this.mockEmailService.Verify(es => es.SendNotificationEmailAsync(
+                notification.Id,
                 user.Id,
                 user.Email,
-                DTOs.BackgroundService.Email.EmailTemplates.ResetPassword,
+                EmailTemplates.ResetPassword,
                 It.IsAny<CultureInfo>(),
                 It.Is<(string token, string replaceWith)[]>(tokens => tokens.Any(t => t.token == "callbackUrl" && t.replaceWith == metadata.callbackUrl))
             ), Times.Once);

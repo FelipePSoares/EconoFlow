@@ -133,6 +133,54 @@ namespace EasyFinance.Domain.Tests.Account
             message.Description.Should().Be(ValidationMessages.ExpirationShouldBeFutureDate);
         }
 
+        [Fact]
+        public void MarkEmailAsQueued_ShouldSetQueuedStatusAndQueueTimeout()
+        {
+            // Arrange
+            var notification = new NotificationBuilder().Build();
+            var queueTimeout = DateTime.UtcNow.AddMinutes(5);
+
+            // Act
+            notification.MarkEmailAsQueued(queueTimeout);
+
+            // Assert
+            notification.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Queued);
+            notification.EmailLockedUntil.Should().Be(queueTimeout);
+        }
+
+        [Fact]
+        public void RegisterEmailDeliveryFailure_ShouldIncrementAttemptsAndSchedulePendingRetry()
+        {
+            // Arrange
+            var notification = new NotificationBuilder().Build();
+            var retryAt = DateTime.UtcNow.AddMinutes(1);
+
+            // Act
+            notification.RegisterEmailDeliveryFailure(retryAt, maxAttempts: 3);
+
+            // Assert
+            notification.EmailAttempts.Should().Be(1);
+            notification.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Pending);
+            notification.EmailLockedUntil.Should().Be(retryAt);
+        }
+
+        [Fact]
+        public void RegisterEmailDeliveryFailure_WhenMaxAttemptsReached_ShouldMarkFailed()
+        {
+            // Arrange
+            var notification = new NotificationBuilder().Build();
+            var retryAt = DateTime.UtcNow.AddMinutes(1);
+
+            // Act
+            notification.RegisterEmailDeliveryFailure(retryAt, maxAttempts: 2);
+            notification.RegisterEmailDeliveryFailure(retryAt, maxAttempts: 2);
+
+            // Assert
+            notification.EmailAttempts.Should().Be(2);
+            notification.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Failed);
+            notification.EmailLockedUntil.Should().BeNull();
+        }
+
         public static TheoryData<DateOnly> OlderDates2 =>
             [
                 SystemClock.TodayDate.AddDays(-1),

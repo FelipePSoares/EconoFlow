@@ -60,13 +60,13 @@
     "zod@4": "4.6.7",
     "@xmldom/xmldom@0.9": "0.9.12",
     "brace-expansion@1": "1.1.22",
-    "brace-expansion@5": "5.1.4",
+    "brace-expansion@5": "5.1.6",
     "compression": "1.8.2",
     "cross-spawn@7": "7.1.2",
     "css-what": "8.1.0",
     "fast-xml-parser": "5.12.1",
     "follow-redirects": "1.16.3",
-    "glob": "15.0.5",
+    "glob": "15.0.9",
     "http-cache-semantics": "4.3.0",
     "js-yaml@3": "3.15.3",
     "js-yaml@4": "4.3.3",
@@ -77,8 +77,8 @@
     "stream-json": "3.9.0",
     "terser": "5.51.4",
     "undici@6": "6.29.2",
-    "ws@7": "7.5.15",
-    "ws@8": "8.23.2",
+    "ws@7": "7.5.16",
+    "ws@8": "8.23.4",
     "xcode": {
       "uuid": "14.0.3"
     }

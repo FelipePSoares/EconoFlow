@@ -121,9 +121,18 @@ builder.Services.Configure<TurnstileSettings>(options =>
 builder.Services.AddAuthenticationServices(builder.Configuration, builder.Environment);
 
 if (builder.Environment.IsDevelopment())
-    builder.Services.AddTransient<IEmailSender, DevEmailSender>();
+{
+    // Notification e-mails go through the background queue in every environment. In
+    // Development that queue must log instead of reaching an unconfigured SMTP server;
+    // the same DevEmailSender serves transactional e-mails through ASP.NET Identity.
+    builder.Services.AddSingleton<DevEmailSender>();
+    builder.Services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<DevEmailSender>());
+    builder.Services.AddSingleton<ISmtpEmailSender>(provider => provider.GetRequiredService<DevEmailSender>());
+}
 else
+{
     builder.Services.AddTransient<IEmailSender, EmailSender>();
+}
 
 // Add services to the container.
 builder.Services.AddControllers(config =>

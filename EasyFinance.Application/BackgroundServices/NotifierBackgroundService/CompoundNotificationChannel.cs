@@ -47,6 +47,11 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
             }
 
             this.logger.LogWarning("Failed to send notification {NotificationId} in all channels.", notification.Id);
+
+            var failedMessages = responses.SelectMany(response => response.Messages).ToList();
+            if (failedMessages.Count > 0)
+                return AppResponse.Error(failedMessages);
+
             return AppResponse.Error("Failed to send notification in all channels.");
         }
     }

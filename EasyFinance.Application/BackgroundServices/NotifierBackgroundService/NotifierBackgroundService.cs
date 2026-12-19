@@ -126,11 +126,15 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
             if (claimResult.Failed)
                 return AppResponse.Success();
 
-            var notification = claimResult.Data;
+            var notification = claimResult.Data.Notification;
             var notificationChannels = notification.LimitNotificationChannels == NotificationChannels.None
                 ? notification.User.NotificationChannels
                 : notification.LimitNotificationChannels & notification.User.NotificationChannels;
             var nonEmailChannels = notificationChannels & ~NotificationChannels.Email;
+            // Only the first pass dispatches non-e-mail channels. A retry or a recovery
+            // from Processing/Queued means the channels already had their first pass.
+            var isFirstDispatch = claimResult.Data.PreviousStatus == NotificationChannelDeliveryStatus.Pending
+                && notification.EmailAttempts == 0;
 
             if (notificationChannels == NotificationChannels.None)
             {
@@ -143,7 +147,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
             try
             {
                 var nonEmailResult = AppResponse.Success();
-                if (nonEmailChannels != NotificationChannels.None)
+                if (isFirstDispatch && nonEmailChannels != NotificationChannels.None)
                 {
                     var nonEmailCompound = new NotificationChannelFactory(scope.ServiceProvider)
                         .Create(nonEmailChannels);
@@ -167,17 +171,23 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
                     return nonEmailResult;
                 }
 
+                // Mark Queued before the request becomes visible to EmailBackgroundService.
+                // Marking after the enqueue would let the SMTP worker write Sent first and
+                // then this write would turn it back into a stale Queued row.
+                var queuedResult = await MarkDeliveryStatusAsync(
+                    () => notificationService.MarkEmailDeliveryAsQueuedAsync(notificationId, stoppingToken),
+                    notificationId,
+                    "queued");
+
+                if (queuedResult.Failed)
+                    return queuedResult;
+
                 var emailCompound = new NotificationChannelFactory(scope.ServiceProvider)
                     .Create(notificationChannels & NotificationChannels.Email);
                 var emailResult = await emailCompound.SendAsync(notification);
 
                 if (emailResult.Succeeded)
-                {
-                    return await MarkDeliveryStatusAsync(
-                        () => notificationService.MarkEmailDeliverySucceededAsync(notificationId, stoppingToken),
-                        notificationId,
-                        "sent");
-                }
+                    return AppResponse.Success();
 
                 if (emailResult.Messages.Any(m => string.Equals(m.Description, "Email template not found", StringComparison.OrdinalIgnoreCase)))
                 {
