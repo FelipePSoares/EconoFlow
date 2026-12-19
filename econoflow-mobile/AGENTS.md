@@ -82,6 +82,13 @@ npm test && npm run typecheck && npm run lint
 npm run e2e:build && npm run e2e:test    # Detox, with the local stack and an emulator
 ```
 
+**Runtime version display.** `ProfileScreen` shows the installed app version and build
+through `getAppVersionInfo()` in `src/utils/appVersion.ts`, backed by
+`expo-application`'s native values. Do not show the release version from a copied
+constant; a null native value hides the line. `econoflow-mobile/app.json` is the
+release-line version: a release increases `expo.version` and `expo.android.versionCode`
+together (see [`docs/releasing.md`](../docs/releasing.md)).
+
 ## Quick commands
 
 | Command | Description |

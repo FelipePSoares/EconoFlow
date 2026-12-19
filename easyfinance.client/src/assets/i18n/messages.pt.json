@@ -484,6 +484,7 @@
   "BUDGET_WARNING": "Aviso: O orçamento de '{{ expenseName }}' no projeto '{{ projectName }}' está quase esgotado (80%).",
   "UndoDelete": "Excluído. Desfazer?",
   "UndoArchive": "Arquivado. Desfazer?",
-  "ButtonUndo": "Desfazer"
+  "ButtonUndo": "Desfazer",
+  "About": "Sobre",
+  "VersionLabel": "Versão"
 }
-

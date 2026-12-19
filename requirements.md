@@ -36,6 +36,7 @@ EconoFlow is a personal and team budget-tracking application that lets individua
 - Mobile clients shall have their own `/mobile/login` and `/mobile/refresh-token` endpoints.
 
 #### 2.1.5 Account Settings
+- The web settings page shall show the running platform version.
 - Users shall be able to update first name, last name, and e-mail (changing e-mail triggers re-confirmation).
 - Users shall be able to select their preferred language/culture (`LanguageCode`, e.g. `en-US`, `pt-BR`).
 - Users shall be able to set a default project that is loaded on login.
@@ -556,7 +557,7 @@ The Smart Setup creates these categories with the given budget allocation percen
 | MonthlyOverviewScreen  | Summary: total income, total expenses, balance                   |
 | QuickAddModal          | Bottom-sheet for rapid expense/income entry                      |
 | RecordAttachmentsScreen| List, upload, open and delete an income's or an expense's attachments |
-| ProfileScreen          | Personal details, language setting                               |
+| ProfileScreen          | Personal details, language setting, installed app version/build   |
 
 ---
 

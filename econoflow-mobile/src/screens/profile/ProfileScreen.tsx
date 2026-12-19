@@ -28,6 +28,7 @@ import { GlassCard } from '../../components/common/GlassCard';
 import { ErrorBanner } from '../../components/common/ErrorBanner';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
 import { SECURITY_PAGE_URL } from '../../utils/legalLinks';
+import { getAppVersionInfo } from '../../utils/appVersion';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'Profile'>;
 
@@ -356,6 +357,10 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
     || user?.email?.split('@')[0]
     || '?';
   const initial = displayName.charAt(0).toUpperCase();
+  const { version, build } = getAppVersionInfo();
+  const versionLabel = version
+    ? `${t('VersionLabel')} ${version}${build ? ` (${t('BuildLabel')} ${build})` : ''}`
+    : null;
 
   return (
     <GlassScreen dark={dark}>
@@ -543,8 +548,12 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
           <Text style={styles.signOutText}>{t('ButtonSignOut') ?? 'Sign out'}</Text>
         </TouchableOpacity>
 
-        {/* Version badge */}
-        <Text style={[styles.version, { color: ink2 }]}>EconoFlow · v1.0.0</Text>
+        {/* Installed native version */}
+        {versionLabel && (
+          <Text testID="app-version" style={[styles.version, { color: ink2 }]}>
+            {versionLabel}
+          </Text>
+        )}
       </ScrollView>
     </GlassScreen>
   );
