@@ -9,10 +9,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-19
+
 ### Changed
 
 - **Profile:** the version line now shows the installed app version and native build
   number instead of a hard-coded value.
+
+### Fixed
+
+- **Quick add (#1055):** the bottom sheet now sizes to its content instead of a fixed
+  88% of the screen, so focusing a field no longer pushes it off-screen; it keeps the
+  pull-down handle. Keyboard avoidance is applied once per platform (the ScrollView's
+  keyboard insets on iOS, the wrapper's padding on Android where the window no longer
+  resizes).
 
 ## [1.0.0] - 2026-12-19
 
