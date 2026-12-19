@@ -86,7 +86,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notificationId, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
                 .Callback(() => claimed.TrySetResult(notificationId))
-                .ReturnsAsync(AppResponse<Notification>.Error("not available for claim"));
+                .ReturnsAsync(AppResponse<EmailDeliveryClaim>.Error("not available for claim"));
 
             using var serviceProvider = CreateServiceProvider(notificationServiceMock.Object);
             var service = CreateService(Channel.CreateUnbounded<NotificationRequest>(), serviceProvider);
@@ -116,7 +116,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notificationId, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
                 .Callback(() => claimed.TrySetResult(notificationId))
-                .ReturnsAsync(AppResponse<Notification>.Error("not available for claim"));
+                .ReturnsAsync(AppResponse<EmailDeliveryClaim>.Error("not available for claim"));
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
             using var serviceProvider = CreateServiceProvider(notificationServiceMock.Object);
@@ -172,7 +172,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+                .ReturnsAsync(Claim(notification));
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliveryAsPendingAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -238,7 +238,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+                .ReturnsAsync(Claim(notification));
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -285,7 +285,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+                .ReturnsAsync(Claim(notification));
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(notification.Id, It.IsAny<CancellationToken>()))
                 .Callback(() => queued.TrySetResult(true))
@@ -352,7 +352,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+                .ReturnsAsync(Claim(notification));
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(notification.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -396,7 +396,7 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+                .ReturnsAsync(Claim(notification));
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliverySucceededAsync(notification.Id, It.IsAny<CancellationToken>()))
                 .Callback(() => sent.TrySetResult(true))
@@ -429,11 +429,49 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
         [Fact]
         public async Task ExecuteAsync_WhenNotificationIsAnEmailRetry_ShouldDispatchNonEmailChannelsOnlyOnce()
         {
+            var retry = CreateEmailAndPushNotification();
+            retry.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(-1), maxAttempts: 5);
+
+            var tokenServiceMock = await RunNonEmailDispatchScenarioAsync(retry, NotificationChannelDeliveryStatus.Pending);
+
+            tokenServiceMock.Verify(
+                service => service.GetActiveTokensForUserAsync(It.IsAny<Guid>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenRecoveringStaleQueuedNotification_ShouldNotRedispatchNonEmailChannels()
+        {
+            var queued = CreateEmailAndPushNotification();
+            queued.MarkEmailAsQueued(DateTime.UtcNow.AddMinutes(-1));
+
+            var tokenServiceMock = await RunNonEmailDispatchScenarioAsync(queued, NotificationChannelDeliveryStatus.Queued);
+
+            tokenServiceMock.Verify(
+                service => service.GetActiveTokensForUserAsync(It.IsAny<Guid>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenRecoveringExpiredProcessingNotification_ShouldNotRedispatchNonEmailChannels()
+        {
+            var processing = CreateEmailAndPushNotification();
+            processing.SetEmailAsProcessing(DateTime.UtcNow.AddMinutes(-1));
+
+            var tokenServiceMock = await RunNonEmailDispatchScenarioAsync(processing, NotificationChannelDeliveryStatus.Processing);
+
+            tokenServiceMock.Verify(
+                service => service.GetActiveTokensForUserAsync(It.IsAny<Guid>()),
+                Times.Once);
+        }
+
+        private static async Task<Mock<IExpoPushTokenService>> RunNonEmailDispatchScenarioAsync(
+            Notification secondPassNotification,
+            NotificationChannelDeliveryStatus secondPassPreviousStatus)
+        {
             var fresh = CreateEmailAndPushNotification();
             fresh.SetId(Guid.NewGuid());
-            var retry = CreateEmailAndPushNotification();
-            retry.SetId(fresh.Id);
-            retry.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(-1), maxAttempts: 5);
+            secondPassNotification.SetId(fresh.Id);
 
             var notificationServiceMock = new Mock<INotificationService>();
             notificationServiceMock
@@ -444,8 +482,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 .Setup(service => service.TryClaimEmailDeliveryAsync(fresh.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
                 .Returns(() => Task.FromResult(
                     Interlocked.Increment(ref claimCount) == 1
-                        ? AppResponse<Notification>.Success(fresh)
-                        : AppResponse<Notification>.Success(retry)));
+                        ? Claim(fresh)
+                        : Claim(secondPassNotification, secondPassPreviousStatus)));
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(fresh.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(AppResponse.Success());
@@ -503,9 +541,6 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 await service.StopAsync(CancellationToken.None);
             }
 
-            tokenServiceMock.Verify(
-                service => service.GetActiveTokensForUserAsync(It.IsAny<Guid>()),
-                Times.Once);
             emailServiceMock.Verify(
                 service => service.SendNotificationEmailAsync(
                     It.IsAny<Guid>(),
@@ -515,6 +550,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                     It.IsAny<CultureInfo>(),
                     It.IsAny<(string token, string replaceWith)[]>()),
                 Times.Exactly(2));
+
+            return tokenServiceMock;
         }
 
         private static NotifierService CreateService(
@@ -577,6 +614,11 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             user.SetNotificationChannels(NotificationChannels.Email | NotificationChannels.Push);
             return new Notification(user, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
         }
+
+        private static AppResponse<EmailDeliveryClaim> Claim(
+            Notification notification,
+            NotificationChannelDeliveryStatus previousStatus = NotificationChannelDeliveryStatus.Pending)
+            => AppResponse<EmailDeliveryClaim>.Success(new EmailDeliveryClaim(notification, previousStatus));
 
         private sealed class TrackingChannel<T> : Channel<T>
         {

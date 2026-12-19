@@ -490,6 +490,10 @@ logs either a retry schedule (attempt number and next retry time) or the permane
 failure. A notification e-mail that transitions to `Failed` increments
 `econoflow.notification.email.failed`.
 
+SMTP outcome writes are state-guarded: success never overwrites `Sent`, and a failure is
+applied only while the row is `Pending`, `Processing` or `Queued`. A late duplicate
+outcome therefore cannot regress a terminal status.
+
 ### 6.2 `NotifierBackgroundService`
 
 Runs an event-driven queue consumer and a timer-driven fallback poll
@@ -519,9 +523,9 @@ row whose queue entry was lost becomes claimable again after
 `NotificationFallback.QueueTimeoutSeconds`; failed SMTP attempts are retried with
 exponential backoff (`MaxAttempts`, `RetryBaseDelaySeconds`, capped by
 `RetryMaxDelaySeconds`). Non-e-mail-only paths keep marking `Sent` (or `Pending` on
-failure). A row returned to `Pending` by a failed e-mail attempt (`EmailAttempts > 0`)
-retries only the e-mail channel; its non-e-mail channels were already dispatched on the
-first pass.
+failure). Only the first claim of a fresh `Pending` row (`EmailAttempts == 0`) dispatches
+non-e-mail channels; an e-mail retry (`Pending` after a failed attempt) or a recovery
+from `Processing`/`Queued` retries only the e-mail channel.
 
 The `Channel<NotificationRequest>` is bounded (`BackgroundQueues:NotificationCapacity`,
 default 1000). If it is full, `NotificationService` logs a warning and relies on the

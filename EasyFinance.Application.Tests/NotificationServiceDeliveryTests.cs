@@ -114,6 +114,7 @@ namespace EasyFinance.Application.Tests
 
             var firstClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             firstClaim.Succeeded.Should().BeTrue();
+            firstClaim.Data.PreviousStatus.Should().Be(NotificationChannelDeliveryStatus.Pending);
 
             var tracked = unitOfWork.NotificationRepository.Trackable().First(n => n.Id == notification.Id);
             tracked.SetEmailAsProcessing(DateTime.UtcNow.AddMinutes(-1));
@@ -125,6 +126,7 @@ namespace EasyFinance.Application.Tests
 
             var recoveredClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             recoveredClaim.Succeeded.Should().BeTrue();
+            recoveredClaim.Data.PreviousStatus.Should().Be(NotificationChannelDeliveryStatus.Processing);
         }
 
         [Fact]
@@ -215,6 +217,32 @@ namespace EasyFinance.Application.Tests
         }
 
         [Fact]
+        public async Task MarkEmailDeliveryAttemptFailedAsync_AfterNotificationWasSent_ShouldNotRegressStatus()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork);
+            var claim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
+            claim.Succeeded.Should().BeTrue();
+            (await service.MarkEmailDeliveryAsQueuedAsync(notification.Id, CancellationToken.None)).Succeeded.Should().BeTrue();
+            (await service.MarkEmailDeliverySucceededAsync(notification.Id, CancellationToken.None)).Succeeded.Should().BeTrue();
+
+            var result = await service.MarkEmailDeliveryAttemptFailedAsync(notification.Id, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            var stored = await service.GetAsync(notification.Id, CancellationToken.None);
+            stored.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Sent);
+            stored.Data.EmailAttempts.Should().Be(0);
+            stored.Data.EmailLockedUntil.Should().BeNull();
+        }
+
+        [Fact]
         public async Task MarkEmailDeliveryAsQueuedAsync_ShouldPersistQueuedStatusAndTimeout()
         {
             PrepareInMemoryDatabase();
@@ -289,7 +317,8 @@ namespace EasyFinance.Application.Tests
             var freshClaim = await service.TryClaimEmailDeliveryAsync(freshQueued.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
 
             staleClaim.Succeeded.Should().BeTrue();
-            staleClaim.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Processing);
+            staleClaim.Data.Notification.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Processing);
+            staleClaim.Data.PreviousStatus.Should().Be(NotificationChannelDeliveryStatus.Queued);
             freshClaim.Failed.Should().BeTrue();
         }
 
@@ -315,6 +344,7 @@ namespace EasyFinance.Application.Tests
 
             backoffClaim.Failed.Should().BeTrue();
             eligibleClaim.Succeeded.Should().BeTrue();
+            eligibleClaim.Data.PreviousStatus.Should().Be(NotificationChannelDeliveryStatus.Pending);
         }
 
         [Fact]
