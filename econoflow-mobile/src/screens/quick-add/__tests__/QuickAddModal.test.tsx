@@ -1,7 +1,16 @@
 import React from 'react';
+import { DeviceEventEmitter, Platform, StyleSheet } from 'react-native';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 
 import { QuickAddModal } from '../QuickAddModal';
+
+// ─── Safe-area mock ──────────────────────────────────────────────────────────
+
+// Scriptable, so a case can give the sheet the insets a real device reports.
+let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => mockInsets,
+}));
 
 // ─── Sentry mock ─────────────────────────────────────────────────────────────
 
@@ -192,6 +201,25 @@ function renderModal(props: Partial<React.ComponentProps<typeof QuickAddModal>> 
     />,
   );
 }
+
+// ─── Keyboard simulation ─────────────────────────────────────────────────────
+
+const fireKeyboard = (eventName: string, screenY: number, height: number) => {
+  DeviceEventEmitter.emit(eventName, {
+    endCoordinates: { screenX: 0, screenY, width: 390, height },
+    startCoordinates: { screenX: 0, screenY: 844, width: 390, height: 0 },
+    duration: 0,
+    easing: 'keyboard',
+    isEventFromThisApp: true,
+  });
+};
+
+const layoutSheet = (height: number) => {
+  fireEvent(screen.getByTestId('quick-add-sheet'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+    persist: () => {},
+  });
+};
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -408,12 +436,37 @@ describe('QuickAddModal — Sentry captureError', () => {
     );
   });
 
-  it('uses automaticallyAdjustKeyboardInsets on ScrollView for keyboard avoidance', async () => {
+  it('uses the ScrollView keyboard insets on iOS and does not pad the wrapper', async () => {
     await act(async () => { renderModal(); });
+    await act(async () => { layoutSheet(844); });
+    await act(async () => { fireKeyboard('keyboardWillShow', 514, 330); });
 
     const scroll = screen.getByTestId('quick-add-scroll');
     expect(scroll).toBeTruthy();
     expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+    expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+
+    // Single mechanism: the wrapper must not also add keyboard padding.
+    const sheetStyle = StyleSheet.flatten(screen.getByTestId('quick-add-sheet').props.style);
+    expect(sheetStyle.paddingBottom).toBeUndefined();
+  });
+
+  it('pads the sheet above the keyboard on Android, where the window no longer resizes', async () => {
+    // Expo Android is edge-to-edge, so automaticallyAdjustKeyboardInsets (iOS-only)
+    // cannot be the strategy there; the wrapper is the one active avoidance mechanism.
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    try {
+      await act(async () => { renderModal(); });
+      await act(async () => { layoutSheet(844); });
+      await act(async () => { fireKeyboard('keyboardDidShow', 514, 330); });
+
+      await waitFor(() => {
+        const sheetStyle = StyleSheet.flatten(screen.getByTestId('quick-add-sheet').props.style);
+        expect(sheetStyle.paddingBottom).toBe(330);
+      });
+    } finally {
+      platform.restore();
+    }
   });
 
   it('uses month prop, not date-derived month, when defaultExpenseId is set for a future month', async () => {
@@ -431,11 +484,86 @@ describe('QuickAddModal — Sentry captureError', () => {
     expect(lastCall[2]).toBe('2026-08');
   });
 
-  it('wraps the panel in KeyboardAvoidingView with behavior="padding" to prevent keyboard overlap', async () => {
+});
+
+describe('QuickAddModal — content-sized sheet (#1055)', () => {
+  beforeEach(() => {
+    mockInsets = { top: 47, bottom: 34, left: 0, right: 0 };
+  });
+
+  afterEach(() => {
+    mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+  });
+
+  const flatPanelStyle = () => {
+    const panel = screen.getByTestId('quick-add-panel');
+    return StyleSheet.flatten(panel.props.style);
+  };
+
+  it('lets content decide the height, bounded by the available space, with no fixed height', async () => {
     await act(async () => { renderModal(); });
 
-    // Fails currently (wrapper is a plain View without this testID)
-    // Passes after fix (KeyboardAvoidingView wrapper with testID)
-    expect(screen.queryByTestId('quick-add-kav')).not.toBeNull();
+    const style = flatPanelStyle();
+    expect(style.height).toBeUndefined();
+    expect(style.maxHeight).toBe('100%');
+  });
+
+  it('keeps the sheet clear of the top safe area and the content clear of the bottom one', async () => {
+    await act(async () => { renderModal(); });
+
+    const sheetStyle = StyleSheet.flatten(screen.getByTestId('quick-add-sheet').props.style);
+    expect(sheetStyle.paddingTop).toBe(47);
+
+    const scroll = screen.getByTestId('quick-add-scroll');
+    const style = StyleSheet.flatten(scroll.props.contentContainerStyle);
+    expect(style.paddingBottom).toBe(44 + 34);
+  });
+
+  it('keeps the pull-down handle wired to the pan responder', async () => {
+    await act(async () => { renderModal(); });
+
+    const handle = screen.getByTestId('quick-add-handle');
+    expect(handle.props.onStartShouldSetResponder).toEqual(expect.any(Function));
+    expect(handle.props.onResponderMove).toEqual(expect.any(Function));
+    expect(handle.props.onResponderRelease).toEqual(expect.any(Function));
+  });
+
+  const modes: [string, Partial<React.ComponentProps<typeof QuickAddModal>>][] = [
+    ['add expense', {}],
+    ['add income', { defaultType: 'income' }],
+    ['add expense item', { defaultCategoryId: 'cat-1', defaultExpenseId: 'exp-1' }],
+    ['edit expense', {
+      editMode: {
+        type: 'expense' as const,
+        id: 'exp-1',
+        categoryId: 'cat-1',
+        hasItems: false,
+        initialValues: { name: 'Groceries', amount: 50, date: '2026-06-01', isDeductible: false, budget: 0 },
+      },
+    }],
+    ['edit income', {
+      editMode: {
+        type: 'income' as const,
+        id: 'inc-1',
+        initialValues: { name: 'Salary', amount: 3000, date: '2026-06-01' },
+      },
+    }],
+    ['edit expense item', {
+      editMode: {
+        type: 'expenseItem' as const,
+        id: 'exp-1',
+        categoryId: 'cat-1',
+        itemIndex: 0,
+        initialValues: { name: 'Groceries', amount: 50, date: '2026-06-01', isDeductible: false },
+      },
+    }],
+  ];
+
+  it.each(modes)('sizes the sheet with no fixed height in %s mode', async (_mode, props) => {
+    await act(async () => { renderModal(props); });
+
+    const style = flatPanelStyle();
+    expect(style.height).toBeUndefined();
+    expect(style.maxHeight).toBe('100%');
   });
 });

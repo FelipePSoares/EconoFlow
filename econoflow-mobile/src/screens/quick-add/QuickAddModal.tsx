@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useReducer, useRef } from 'react';
 import {
   Modal, View, StyleSheet, TouchableOpacity, TextInput, Pressable,
-  ScrollView, ActivityIndicator, KeyboardAvoidingView,
+  ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform,
   useColorScheme, useWindowDimensions, PanResponder, Animated,
 } from 'react-native';
 import type { TextInputInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, HelperText } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,6 +28,7 @@ import { isNameRequired } from '../../utils/nameValidation';
 import { extractApiErrors } from '../../utils/apiErrors';
 import { ErrorBanner } from '../../components/common/ErrorBanner';
 import { auroraTokens } from '../../theme/useAuroraSkin';
+import { sheetContentBottomPadding } from './quickAddSheetLayout';
 
 // ── Public types ─────────────────────────────────────────────────────────────
 
@@ -180,7 +182,7 @@ export const QuickAddModal: React.FC<Props> = ({
   const { t } = useTranslation();
   const dark = useColorScheme() === 'dark';
   const { height: screenH } = useWindowDimensions();
-  const panelH = Math.round(screenH * 0.88);
+  const insets = useSafeAreaInsets();
   const { ink, ink2, hair } = auroraTokens(dark);
   const { selectedProject, currency } = useProjectStore();
   const projectId = selectedProject?.project.id ?? '';
@@ -205,7 +207,7 @@ export const QuickAddModal: React.FC<Props> = ({
   useEffect(() => {
     if (dismissCount === 0) return;
     Animated.timing(dragY, {
-      toValue: 800,
+      toValue: screenH,
       duration: 180,
       useNativeDriver: true,
     }).start(() => onClose());
@@ -243,7 +245,7 @@ export const QuickAddModal: React.FC<Props> = ({
       dragY.setValue(0);
       return;
     }
-    dragY.setValue(600);
+    dragY.setValue(screenH);
     Animated.spring(dragY, { toValue: 0, useNativeDriver: true, tension: 68, friction: 12 }).start();
 
     if (editMode) {
@@ -469,23 +471,30 @@ export const QuickAddModal: React.FC<Props> = ({
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
       </View>
 
-      {/* Bottom sheet */}
+      {/*
+        Bottom sheet. Exactly one keyboard strategy per platform: on Android the wrapper
+        pads itself above the keyboard (Expo apps are edge-to-edge, so the window no longer
+        resizes for it); on iOS the wrapper does nothing and the ScrollView adjusts its own
+        keyboard insets. The wrapper keeps the sheet clear of the status bar and
+        `maxHeight: '100%'` lets it use all the space that is left.
+      */}
       <KeyboardAvoidingView
-        style={styles.kavWrap}
+        style={[styles.sheetWrap, { paddingTop: insets.top }]}
         pointerEvents="box-none"
-        behavior="padding"
-        testID="quick-add-kav"
+        behavior={Platform.OS === 'ios' ? undefined : 'padding'}
+        testID="quick-add-sheet"
       >
         <Animated.View
+          testID="quick-add-panel"
           style={[
             styles.panel,
-            { backgroundColor: panelBg, borderColor: panelBorder, height: panelH },
+            { backgroundColor: panelBg, borderColor: panelBorder, maxHeight: '100%' },
             { transform: [{ translateY: dragY }] },
           ]}
           onStartShouldSetResponder={() => true}
         >
           {/* Handle */}
-          <View {...panResponder.panHandlers} style={styles.handleWrap}>
+          <View {...panResponder.panHandlers} style={styles.handleWrap} testID="quick-add-handle">
             <View style={[styles.handle, { backgroundColor: dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.14)' }]} />
           </View>
 
@@ -493,7 +502,7 @@ export const QuickAddModal: React.FC<Props> = ({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: sheetContentBottomPadding(insets) }]}
             testID="quick-add-scroll"
           >
             {/* API error banner */}
@@ -788,7 +797,7 @@ export const QuickAddModal: React.FC<Props> = ({
 
 const styles = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,0.60)' },
-  kavWrap: {
+  sheetWrap: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',
     pointerEvents: 'box-none',
@@ -800,7 +809,7 @@ const styles = StyleSheet.create({
   },
   handleWrap: { paddingTop: 14, paddingBottom: 10, alignItems: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2 },
-  scrollContent: { paddingHorizontal: 22, paddingBottom: 44 },
+  scrollContent: { paddingHorizontal: 22 },
 
   title: { fontSize: 19, fontWeight: '800', marginBottom: 6 },
 
