@@ -843,7 +843,9 @@ The app uses react-native-paper MD3 theming with custom semantic colours defined
 | onSurface   | `#0d2137`  | `#e6edf3`  |
 
 Custom tokens (`theme.customColors` from `useAppTheme()` hook):
-`success`, `warning`, `income`, `expense`, `accentGreen`
+`success`, `warning`, `income`, `expense`, `expenseDeep` (darker expense shade for gradients),
+`accentGreen`, `onBrand` (foreground for brand-coloured fills). Use `colors.onPrimary` for
+content on `colors.primary` fills.
 
 ### i18n
 
