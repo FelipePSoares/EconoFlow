@@ -177,6 +177,11 @@ describe('BiometricGateScreen – handing over to the PIN', () => {
 
     await render(<BiometricGateScreen navigation={mockNavigation} route={mockRoute} />);
     await waitFor(() => expect(screen.getByTestId('biometric-fallback')).toBeTruthy());
+    // The first attempt starts in a deferred task. Pressing retry before it reaches the
+    // sensor supersedes it (its task becomes stale), so only the retry runs and the call
+    // count becomes nondeterministic. Wait for the automatic attempt to settle first.
+    await waitFor(() => expect(mockAuthenticateAsync).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByTestId('biometric-prompting')).toBeNull());
     // One failure is still within the sensor's own retry budget: no PIN yet.
     expect(mockReplace).not.toHaveBeenCalled();
 
@@ -184,6 +189,8 @@ describe('BiometricGateScreen – handing over to the PIN', () => {
       await waitFor(() => expect(screen.getByTestId('biometric-retry')).toBeTruthy());
       fireEventPressRetry();
       await waitFor(() => expect(mockAuthenticateAsync).toHaveBeenCalledTimes(2 + i));
+      // Let this attempt settle before the next press, so its failure is counted.
+      await waitFor(() => expect(screen.queryByTestId('biometric-prompting')).toBeNull());
     }
 
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('PinEntry'));
@@ -213,12 +220,14 @@ describe('BiometricGateScreen – handing over to the PIN', () => {
       biometric: { ...defaultLockStores().biometric, biometricEnabled: false },
     };
 
-    for (const state of [declined, biometricsOff]) {
+    for (const [index, state] of [declined, biometricsOff].entries()) {
       seeStoredState(state);
       // The sensor answers at once: a mounted gate may open the app (that is the customer
       // getting in), but it may not send itself to another lock screen.
       const view = await render(<BiometricGateScreen navigation={mockNavigation} route={mockRoute} />);
-      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      // Let the unlock transition finish before the next case (and before the test
+      // environment tears down) so no requestAnimationFrame is left pending.
+      await waitFor(() => expect(mockSetUnlocked).toHaveBeenCalledTimes(index + 1));
 
       expect(mockReplace).not.toHaveBeenCalled();
       view.unmount();
@@ -232,7 +241,5 @@ function fireEventPressRetry() {
   const { fireEvent } = require('@testing-library/react-native');
   fireEvent.press(screen.getByTestId('biometric-retry'));
 }
-
-
 
 
