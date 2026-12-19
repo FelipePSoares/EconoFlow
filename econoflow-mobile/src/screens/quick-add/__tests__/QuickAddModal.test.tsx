@@ -1,6 +1,6 @@
 import React from 'react';
 import { DeviceEventEmitter, Platform, StyleSheet } from 'react-native';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react-native';
 
 import { QuickAddModal } from '../QuickAddModal';
 
@@ -10,6 +10,41 @@ import { QuickAddModal } from '../QuickAddModal';
 let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => mockInsets,
+}));
+
+// ─── Theme mock ──────────────────────────────────────────────────────────────
+
+// Distinct values so a test can tell a theme colour from a hard-coded literal.
+let mockTheme = {
+  dark: false,
+  colors: {
+    primary: '#101010',
+    onPrimary: '#101011',
+    error: '#111111',
+    surface: '#121212',
+    surfaceVariant: '#131313',
+    onSurface: '#141414',
+    onSurfaceVariant: '#151515',
+    // Mirrors Paper's default format: the app theme does not override this token.
+    outlineVariant: 'rgba(202, 196, 208, 1)',
+    scrim: 'rgba(0, 0, 0, 1)',
+    shadow: '#181818',
+  },
+  customColors: {
+    income: '#191919',
+    expense: '#1a1a1a',
+    expenseDeep: '#1a1a1b',
+    accentGreen: '#1b1b1b',
+    onBrand: '#1c1c1c',
+  },
+};
+
+jest.mock('../../../theme/useAppTheme', () => ({
+  useAppTheme: () => mockTheme,
+}));
+
+jest.mock('../../../theme/useAuroraSkin', () => ({
+  auroraTokens: () => ({ ink: '#000', ink2: '#666', hair: '#ccc' }),
 }));
 
 // ─── Sentry mock ─────────────────────────────────────────────────────────────
@@ -33,8 +68,8 @@ jest.mock('expo-linear-gradient', () => {
   const React = require('react');
   const { View } = require('react-native');
   return {
-    LinearGradient: ({ children }: { children: React.ReactNode }) =>
-      React.createElement(View, null, children),
+    LinearGradient: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) =>
+      React.createElement(View, props as never, children),
   };
 });
 
@@ -74,10 +109,6 @@ jest.mock('../../../components/auth/AuroraField', () => {
       }),
   };
 });
-
-jest.mock('../../../theme/useAuroraSkin', () => ({
-  auroraTokens: () => ({ ink: '#000', ink2: '#666', hair: '#ccc' }),
-}));
 
 // ─── Store / utility mocks ───────────────────────────────────────────────────
 
@@ -565,5 +596,93 @@ describe('QuickAddModal — content-sized sheet (#1055)', () => {
     const style = flatPanelStyle();
     expect(style.height).toBeUndefined();
     expect(style.maxHeight).toBe('100%');
+  });
+});
+
+describe('QuickAddModal — theme colours', () => {
+  it('draws the panel, backdrop and primary action from the theme', async () => {
+    await act(async () => { renderModal(); });
+
+    const panelStyle = StyleSheet.flatten(screen.getByTestId('quick-add-panel').props.style);
+    expect(panelStyle.backgroundColor).toBe(mockTheme.colors.surface);
+
+    const backdropStyle = StyleSheet.flatten(screen.getByTestId('quick-add-backdrop').props.style);
+    expect(backdropStyle.backgroundColor).toBe(mockTheme.colors.scrim);
+    // The scrim token is an rgba() string; dim it with opacity, never by appending alpha digits.
+    expect(backdropStyle.opacity).toBe(0.6);
+
+    expect(StyleSheet.flatten(screen.getByText('ButtonAdd').props.style).color)
+      .toBe(mockTheme.colors.onPrimary);
+    expect(screen.getByTestId('quick-add-submit-gradient').props.colors)
+      .toEqual([mockTheme.colors.primary, mockTheme.customColors.accentGreen]);
+  });
+
+  it('paints the amount and the type pill with income/expense theme colours', async () => {
+    await act(async () => { renderModal(); });
+
+    expect(StyleSheet.flatten(screen.getByTestId('quick-add-amount-value').props.style).color)
+      .toBe(mockTheme.customColors.expense);
+    expect(screen.getByTestId('quick-add-type-gradient').props.colors)
+      .toEqual([mockTheme.customColors.expense, mockTheme.customColors.expenseDeep]);
+    expect(StyleSheet.flatten(screen.getByText('LabelExpenses').props.style).color)
+      .toBe(mockTheme.customColors.onBrand);
+
+    await act(async () => { fireEvent.press(screen.getByText('LabelIncome')); });
+
+    expect(StyleSheet.flatten(screen.getByTestId('quick-add-amount-value').props.style).color)
+      .toBe(mockTheme.customColors.income);
+    expect(screen.getByTestId('quick-add-type-gradient').props.colors)
+      .toEqual([mockTheme.customColors.accentGreen, mockTheme.customColors.income]);
+    expect(StyleSheet.flatten(screen.getByText('LabelIncome').props.style).color)
+      .toBe(mockTheme.customColors.onBrand);
+  });
+
+  it('uses the theme foreground on a selected category chip', async () => {
+    await act(async () => { renderModal(); });
+
+    const chip = screen.getByTestId('quick-add-category-cat-1');
+    await act(async () => { fireEvent.press(chip); });
+
+    const selectedChip = screen.getByTestId('quick-add-category-cat-1');
+    expect(StyleSheet.flatten(within(selectedChip).getByText('Food').props.style).color)
+      .toBe(mockTheme.customColors.onBrand);
+  });
+
+  it('paints a selected expense chip with the primary fill and its onPrimary foreground', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const useExpensesMock = jest.requireMock('../../../hooks/useExpenses') as any;
+    useExpensesMock.useExpensesForMonth.mockReturnValue({
+      data: [{ id: 'exp-1', name: 'Groceries', amount: 50, budget: 100, items: [] }],
+    });
+
+    try {
+      await act(async () => { renderModal(); });
+      await act(async () => { fireEvent.press(screen.getByTestId('quick-add-category-cat-1')); });
+      await act(async () => { fireEvent.press(screen.getByTestId('quick-add-expense-exp-1')); });
+
+      const chip = screen.getByTestId('quick-add-expense-exp-1');
+      expect(StyleSheet.flatten(chip.props.style).backgroundColor).toBe(mockTheme.colors.primary);
+      expect(StyleSheet.flatten(within(chip).getByText('Groceries').props.style).color)
+        .toBe(mockTheme.colors.onPrimary);
+    } finally {
+      useExpensesMock.useExpensesForMonth.mockReturnValue({ data: [] });
+    }
+  });
+
+  it('themes the deductible switch from the outlineVariant and primary tokens', async () => {
+    await act(async () => { renderModal(); });
+
+    const trackColor = () => StyleSheet.flatten(
+      screen.getByTestId('quick-add-deductible-track').props.style,
+    ).backgroundColor;
+
+    expect(trackColor()).toBe(mockTheme.colors.outlineVariant);
+
+    await act(async () => { fireEvent.press(screen.getByText('LabelDeductible')); });
+
+    expect(trackColor()).toBe(mockTheme.colors.primary);
+    const thumbStyle = StyleSheet.flatten(screen.getByTestId('quick-add-deductible-thumb').props.style);
+    expect(thumbStyle.backgroundColor).toBe(mockTheme.colors.onPrimary);
+    expect(thumbStyle.shadowColor).toBe(mockTheme.colors.shadow);
   });
 });

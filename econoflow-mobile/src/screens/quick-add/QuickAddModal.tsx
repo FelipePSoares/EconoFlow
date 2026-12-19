@@ -2,7 +2,7 @@ import React, { useState, useEffect, useReducer, useRef } from 'react';
 import {
   Modal, View, StyleSheet, TouchableOpacity, TextInput, Pressable,
   ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform,
-  useColorScheme, useWindowDimensions, PanResponder, Animated,
+  useWindowDimensions, PanResponder, Animated,
 } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import { shouldShowAmountError } from '../../utils/amountValidation';
 import { isNameRequired } from '../../utils/nameValidation';
 import { extractApiErrors } from '../../utils/apiErrors';
 import { ErrorBanner } from '../../components/common/ErrorBanner';
+import { useAppTheme } from '../../theme/useAppTheme';
 import { auroraTokens } from '../../theme/useAuroraSkin';
 import { sheetContentBottomPadding } from './quickAddSheetLayout';
 
@@ -180,7 +181,7 @@ export const QuickAddModal: React.FC<Props> = ({
   defaultType,
 }) => {
   const { t } = useTranslation();
-  const dark = useColorScheme() === 'dark';
+  const { colors, customColors, dark } = useAppTheme();
   const { height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { ink, ink2, hair } = auroraTokens(dark);
@@ -434,18 +435,22 @@ export const QuickAddModal: React.FC<Props> = ({
   const amountDecPart = String(amountCents % 100).padStart(2, '0');
 
   // ── Design tokens ─────────────────────────────────────────────────────────
-  const panelBg     = dark ? '#061e33' : '#e8f4fe';
-  const panelBorder = dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.92)';
-  const chipBg      = dark ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.7)';
-  const chipBorder  = dark ? 'rgba(255,255,255,0.13)' : 'rgba(255,255,255,0.85)';
-  const toggleBg    = dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
+  const panelBg       = colors.surface;
+  const panelBorder   = colors.outlineVariant;
+  const chipBg        = colors.surfaceVariant;
+  const chipBorder    = colors.outlineVariant;
+  const toggleBg      = colors.surfaceVariant;
+  const subtleFill    = colors.outlineVariant;
 
   const isEditMode = !!editMode;
   const isLocked   = isEditMode || !!defaultCategoryId || !!defaultExpenseId;
   const canSubmit  = isEditMode || modal.entryType === 'income' || !!modal.selectedCategoryId;
   const amountIsReadonly = isEditMode && editMode.hasItems;
 
-  const amountColor = modal.entryType === 'income' ? '#14c08a' : '#e74c3c';
+  const amountColor = modal.entryType === 'income' ? customColors.income : customColors.expense;
+  const incomeGradient: [string, string] = [customColors.accentGreen, customColors.income];
+  const expenseGradient: [string, string] = [customColors.expense, customColors.expenseDeep];
+  const submitGradient: [string, string] = [colors.primary, customColors.accentGreen];
 
   const title = isEditMode
     ? (() => {
@@ -464,7 +469,11 @@ export const QuickAddModal: React.FC<Props> = ({
       statusBarTranslucent
     >
       {/* Dark backdrop — purely visual */}
-      <View style={[StyleSheet.absoluteFill, styles.backdrop]} pointerEvents="none" />
+      <View
+        testID="quick-add-backdrop"
+        style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: 0.6 }]}
+        pointerEvents="none"
+      />
 
       {/* Tap-outside-to-close */}
       <View style={StyleSheet.absoluteFill}>
@@ -495,7 +504,7 @@ export const QuickAddModal: React.FC<Props> = ({
         >
           {/* Handle */}
           <View {...panResponder.panHandlers} style={styles.handleWrap} testID="quick-add-handle">
-            <View style={[styles.handle, { backgroundColor: dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.14)' }]} />
+            <View style={[styles.handle, { backgroundColor: subtleFill }]} />
           </View>
 
           <ScrollView
@@ -541,12 +550,13 @@ export const QuickAddModal: React.FC<Props> = ({
                     >
                       {active ? (
                         <LinearGradient
-                          colors={opt === 'income' ? ['#0e9f6e', '#14c08a'] : ['#e74c3c', '#c0392b']}
+                          testID="quick-add-type-gradient"
+                          colors={opt === 'income' ? incomeGradient : expenseGradient}
                           start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                           style={styles.typePill}
                         >
-                          <MaterialCommunityIcons name={icon as never} size={15} color="#fff" />
-                          <Text style={styles.typeLabelActive}>{label}</Text>
+                          <MaterialCommunityIcons name={icon as never} size={15} color={customColors.onBrand} />
+                          <Text style={[styles.typeLabelActive, { color: customColors.onBrand }]}>{label}</Text>
                         </LinearGradient>
                       ) : (
                         <View style={styles.typePill}>
@@ -572,7 +582,7 @@ export const QuickAddModal: React.FC<Props> = ({
                 <Text style={[styles.amountHeroSym, { color: amountColor }]}>
                   {sym}
                 </Text>
-                <Text style={[styles.amountHeroInt, { color: amountColor }]}>
+                <Text style={[styles.amountHeroInt, { color: amountColor }]} testID="quick-add-amount-value">
                   {amountIntPart}
                 </Text>
                 <Text style={[styles.amountHeroDec, { color: amountColor }]}>
@@ -615,11 +625,12 @@ export const QuickAddModal: React.FC<Props> = ({
                     const color    = getCategoryColor(idx);
                     return (
                       <TouchableOpacity key={cat.id} onPress={() => handleCategoryPress(cat.id)}
+                        testID={`quick-add-category-${cat.id}`}
                         activeOpacity={locked ? 1 : 0.78}
                         style={[styles.chip, { backgroundColor: selected ? color : chipBg, borderColor: selected ? color : chipBorder }]}>
-                        <MaterialCommunityIcons name={getCategoryIcon(cat.name) as never} size={14} color={selected ? '#fff' : color} />
-                        <Text style={[styles.chipLabel, { color: selected ? '#fff' : ink }]} numberOfLines={1}>{cat.name}</Text>
-                        {locked && selected && <MaterialCommunityIcons name="lock-outline" size={11} color="rgba(255,255,255,0.7)" />}
+                        <MaterialCommunityIcons name={getCategoryIcon(cat.name) as never} size={14} color={selected ? customColors.onBrand : color} />
+                        <Text style={[styles.chipLabel, { color: selected ? customColors.onBrand : ink }]} numberOfLines={1}>{cat.name}</Text>
+                        {locked && selected && <MaterialCommunityIcons name="lock-outline" size={11} color={customColors.onBrand} />}
                       </TouchableOpacity>
                     );
                   })}
@@ -638,12 +649,13 @@ export const QuickAddModal: React.FC<Props> = ({
                     const locked   = !!defaultExpenseId;
                     return (
                       <TouchableOpacity key={exp.id}
+                        testID={`quick-add-expense-${exp.id}`}
                         onPress={() => !locked && dispatch({ kind: 'select_expense', id: selected ? null : exp.id })}
                         activeOpacity={locked ? 1 : 0.78}
-                        style={[styles.chip, { backgroundColor: selected ? '#0f76a8' : chipBg, borderColor: selected ? '#0f76a8' : chipBorder }]}>
-                        <MaterialCommunityIcons name={getCategoryIcon(exp.name) as never} size={14} color={selected ? '#fff' : '#0f76a8'} />
-                        <Text style={[styles.chipLabel, { color: selected ? '#fff' : ink }]} numberOfLines={1}>{exp.name}</Text>
-                        {locked && selected && <MaterialCommunityIcons name="lock-outline" size={11} color="rgba(255,255,255,0.7)" />}
+                        style={[styles.chip, { backgroundColor: selected ? colors.primary : chipBg, borderColor: selected ? colors.primary : chipBorder }]}>
+                        <MaterialCommunityIcons name={getCategoryIcon(exp.name) as never} size={14} color={selected ? colors.onPrimary : colors.primary} />
+                        <Text style={[styles.chipLabel, { color: selected ? colors.onPrimary : ink }]} numberOfLines={1}>{exp.name}</Text>
+                        {locked && selected && <MaterialCommunityIcons name="lock-outline" size={11} color={colors.onPrimary} />}
                       </TouchableOpacity>
                     );
                   })}
@@ -658,31 +670,31 @@ export const QuickAddModal: React.FC<Props> = ({
               const icon     = getCategoryIcon(label) as never;
               const spent    = selectedExp ? selectedExp.amount : selectedCat!.expenses?.reduce((sum, e) => sum + e.amount, 0);
               const budget   = selectedExp ? selectedExp.budget : selectedCat!.expenses?.reduce((sum, e) => sum + e.budget, 0);
-              const color    = isCat ? getCategoryColor(selectedCatIdx) : '#0f76a8';
+              const color    = isCat ? getCategoryColor(selectedCatIdx) : colors.primary;
               const hasBudget = budget > 0;
               const pct       = hasBudget ? Math.min(spent / budget, 1) : 0;
               const over      = hasBudget && spent > budget;
-              const barColor  = over ? '#e74c3c' : color;
+              const barColor  = over ? customColors.expense : color;
               const remaining = Math.abs(budget - spent);
               return (
                 <View style={[styles.budgetCard, { backgroundColor: chipBg, borderColor: chipBorder }]}>
                   <View style={styles.budgetCardRow}>
                     <MaterialCommunityIcons name={icon} size={14} color={color} />
                     <Text style={[styles.budgetCardName, { color: ink }]} numberOfLines={1}>{label}</Text>
-                    <Text style={[styles.budgetCardSpent, { color: over ? '#e74c3c' : ink }]}>
+                    <Text style={[styles.budgetCardSpent, { color: over ? customColors.expense : ink }]}>
                       {sym}{spent?.toFixed(2)}
                     </Text>
                   </View>
                   {hasBudget && (
                     <>
-                      <View style={[styles.budgetTrack, { backgroundColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)' }]}>
+                      <View style={[styles.budgetTrack, { backgroundColor: subtleFill }]}>
                         <View style={[styles.budgetFill, { backgroundColor: barColor, width: `${Math.round(pct * 100)}%` as never }]} />
                       </View>
                       <View style={styles.budgetCardFooter}>
-                        <Text style={[styles.budgetPct, { color: over ? '#e74c3c' : ink2 }]}>
+                        <Text style={[styles.budgetPct, { color: over ? customColors.expense : ink2 }]}>
                           {Math.round(pct * 100)}% {t('LabelOfBudget') ?? 'of budget'}
                         </Text>
-                        <Text style={[styles.budgetRemaining, { color: over ? '#e74c3c' : ink2 }]}>
+                        <Text style={[styles.budgetRemaining, { color: over ? customColors.expense : ink2 }]}>
                           {sym}{remaining?.toFixed(2)} {over ? (t('LabelOver') ?? 'over') : (t('LabelLeft') ?? 'left')}
                         </Text>
                       </View>
@@ -758,14 +770,27 @@ export const QuickAddModal: React.FC<Props> = ({
                 style={[styles.deductRow, { borderTopColor: hair }]}
               >
                 <View style={styles.deductLeft}>
-                  <MaterialCommunityIcons name="receipt-text-outline" size={18} color={modal.isDeductible ? '#0f76a8' : ink2} />
+                  <MaterialCommunityIcons name="receipt-text-outline" size={18} color={modal.isDeductible ? colors.primary : ink2} />
                   <View style={styles.deductLabels}>
                     <Text style={[styles.deductLabel, { color: ink }]}>{t('LabelDeductible') ?? 'Deductible'}</Text>
                     <Text style={[styles.deductHint, { color: ink2 }]}>{t('LabelDeductibleHint') ?? 'for tax declaration'}</Text>
                   </View>
                 </View>
-                <View style={[styles.toggleTrack, { backgroundColor: modal.isDeductible ? '#0f76a8' : (dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.14)') }]}>
-                  <View style={[styles.toggleThumb, { left: modal.isDeductible ? 20 : 3 }]} />
+                <View
+                  testID="quick-add-deductible-track"
+                  style={[styles.toggleTrack, { backgroundColor: modal.isDeductible ? colors.primary : subtleFill }]}
+                >
+                  <View
+                    testID="quick-add-deductible-thumb"
+                    style={[
+                      styles.toggleThumb,
+                      {
+                        backgroundColor: colors.onPrimary,
+                        shadowColor: colors.shadow,
+                        left: modal.isDeductible ? 20 : 3,
+                      },
+                    ]}
+                  />
                 </View>
               </TouchableOpacity>
             )}
@@ -777,13 +802,20 @@ export const QuickAddModal: React.FC<Props> = ({
               activeOpacity={0.85}
               style={[styles.submitWrap, (!canSubmit || isPending) && { opacity: 0.48 }]}
             >
-              <LinearGradient colors={['#0f76a8', '#14c08a']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.submitGradient}>
+              <LinearGradient
+                testID="quick-add-submit-gradient"
+                colors={submitGradient}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                style={styles.submitGradient}
+              >
                 {isPending ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <>
-                    <Text style={styles.submitLabel}>{isEditMode ? (t('ButtonSave') ?? 'Save') : (t('ButtonAdd') ?? 'Add')}</Text>
-                    <MaterialCommunityIcons name={isEditMode ? 'check-circle-outline' : 'check'} size={20} color="#fff" style={styles.submitIcon} />
+                    <Text style={[styles.submitLabel, { color: colors.onPrimary }]}>
+                      {isEditMode ? (t('ButtonSave') ?? 'Save') : (t('ButtonAdd') ?? 'Add')}
+                    </Text>
+                    <MaterialCommunityIcons name={isEditMode ? 'check-circle-outline' : 'check'} size={20} color={colors.onPrimary} style={styles.submitIcon} />
                   </>
                 )}
               </LinearGradient>
@@ -796,7 +828,6 @@ export const QuickAddModal: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(0,0,0,0.60)' },
   sheetWrap: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-end',
@@ -839,7 +870,7 @@ const styles = StyleSheet.create({
   typeToggle: { flexDirection: 'row', borderRadius: 16, borderWidth: 1, padding: 4, marginBottom: 14, gap: 4 },
   typeBtn:  { flex: 1 },
   typePill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, paddingVertical: 10 },
-  typeLabelActive: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  typeLabelActive: { fontWeight: '800', fontSize: 14 },
   typeLabel:       { fontWeight: '700', fontSize: 14 },
 
   sectionLabel: { fontSize: 12, fontWeight: '700', marginBottom: 8 },
@@ -871,10 +902,10 @@ const styles = StyleSheet.create({
   deductLabel:  { fontSize: 13.5, fontWeight: '700' },
   deductHint:   { fontSize: 11, fontWeight: '500' },
   toggleTrack: { width: 44, height: 26, borderRadius: 13, position: 'relative', flexShrink: 0 },
-  toggleThumb: { position: 'absolute', top: 3, width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.28, shadowRadius: 4, elevation: 3 },
+  toggleThumb: { position: 'absolute', top: 3, width: 20, height: 20, borderRadius: 10, shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.28, shadowRadius: 4, elevation: 3 },
 
   submitWrap:     { marginTop: 18, borderRadius: 17, overflow: 'hidden', height: 54 },
   submitGradient: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  submitLabel: { color: '#fff', fontSize: 15.5, fontWeight: '800' },
+  submitLabel: { fontSize: 15.5, fontWeight: '800' },
   submitIcon:  { marginLeft: 6 },
 });

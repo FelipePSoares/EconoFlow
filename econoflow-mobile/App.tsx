@@ -60,7 +60,9 @@ const commonCustom = {
   warning: '#f39c12',
   income: '#2ecc71',
   expense: '#e74c3c',
+  expenseDeep: '#c0392b',
   accentGreen: '#0e9f6e',
+  onBrand: '#ffffff',
 };
 
 // ── Paper themes ──────────────────────────────────────────────────────────────

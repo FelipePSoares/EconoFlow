@@ -15,6 +15,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - **Profile:** the version line now shows the installed app version and native build
   number instead of a hard-coded value.
+- **Quick add:** the bottom sheet's colours now come from the app theme instead of
+  hard-coded values.
 
 ### Fixed
 
