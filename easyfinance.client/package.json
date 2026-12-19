@@ -90,7 +90,7 @@
     "run-script-os": "*",
     "rxjs": "~7.8.2",
     "tslib": "^2.9.1",
-    "zone.js": "~0.16.3"
+    "zone.js": "~0.16.4"
   },
   "devDependencies": {
     "@angular/build": "22.3.1",
@@ -105,8 +105,8 @@
     "@types/node": "^26.6.11",
     "@types/qrcode": "^1.5.6",
     "angular-eslint": "22.8.0",
-    "cypress": "^16.5.0",
-    "eslint": "^10.16.0",
+    "cypress": "^16.6.0",
+    "eslint": "^10.17.0",
     "jasmine-core": "~6.3.0",
     "karma": "~6.4.4",
     "karma-chrome-launcher": "~3.2.0",
@@ -115,6 +115,6 @@
     "karma-jasmine-html-reporter": "~2.3.0",
     "patch-package": "8.0.1",
     "typescript": "^6.0.3",
-    "typescript-eslint": "8.74.0"
+    "typescript-eslint": "8.76.0"
   }
 }
