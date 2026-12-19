@@ -667,5 +667,7 @@
   "AttachmentInvalidFileType": "Unsupported file type. Please use PDF or image files.",
   "AttachmentChooseFile": "Choose file",
   "AttachmentTakePhoto": "Take or choose photo",
-  "ConfirmDeleteAttachment": "Remove this attachment? This cannot be undone."
+  "ConfirmDeleteAttachment": "Remove this attachment? This cannot be undone.",
+  "VersionLabel": "Version",
+  "BuildLabel": "build"
 }

@@ -667,6 +667,7 @@
   "AttachmentInvalidFileType": "Tipo de arquivo não suportado. Use PDF ou imagem.",
   "AttachmentChooseFile": "Escolher arquivo",
   "AttachmentTakePhoto": "Tirar ou escolher foto",
-  "ConfirmDeleteAttachment": "Remover este anexo? Esta ação não pode ser desfeita."
+  "ConfirmDeleteAttachment": "Remover este anexo? Esta ação não pode ser desfeita.",
+  "VersionLabel": "Versão",
+  "BuildLabel": "build"
 }
-

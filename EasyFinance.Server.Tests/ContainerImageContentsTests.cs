@@ -151,27 +151,20 @@ namespace EasyFinance.Server.Tests
         {
             var workflow = PublishWorkflow();
 
-            // A manual run exists to produce a testable digest. If it also moved
-            // `latest`, a branch build would silently become the image the cluster
-            // deploys the moment automation resumes - which is exactly what the
-            // freeze is protecting against.
-            //
-            // `latest` is assigned only inside the branch that checks for master, so
-            // assert both halves: the tag is mentioned, and it is guarded by the ref.
+            // Tag selection moved out of inline shell into scripts/image-tags.mjs so the
+            // manual/branch rule is unit-tested (scripts/image-tags.test.mjs). Keep the
+            // workflow wired to that policy; an inline tags list could bypass it.
             workflow.Should().Contain(
-                ":latest",
-                "the release path is expected to tag latest");
+                "scripts/image-tags.mjs",
+                "the image tag policy, including latest, must stay in the tested helper");
 
             workflow.Should().Contain(
-                "github.ref",
-                "the latest tag must be conditional on the ref, so a manual run from a "
-                + "branch publishes only a ref-scoped tag and cannot move latest");
+                "--release \"$RELEASE\"",
+                "the image tag helper must receive the preflight release decision");
 
-            // The guard must be a real comparison against master, not a mention.
-            Regex.IsMatch(workflow, @"""\$\{\{\s*github\.ref\s*\}\}""\s*=\s*""refs/heads/master""")
-                .Should().BeTrue(
-                    "the workflow must compare github.ref against refs/heads/master to "
-                    + "decide whether latest may move");
+            workflow.Should().NotContain(
+                "TAGS=\"${TAGS}\"",
+                "an inline tag list would bypass the tested manual-build rule");
         }
     }
 

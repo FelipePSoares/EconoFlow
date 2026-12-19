@@ -1042,32 +1042,62 @@ test('the release workflow publishes an SBOM artefact for the image it pushes', 
   );
 });
 
+test('the production SBOM is published only when the release actually moves latest', () => {
+  const path = '.github/workflows/Release.yml';
+  const workflow = read(path);
+  const start = workflow.indexOf('      - name: Publish SBOM to Dependency-Track');
+
+  assert.ok(start !== -1, `${path} no longer publishes the production SBOM to Dependency-Track`);
+  const end = workflow.indexOf('\r\n  # ', start) === -1
+    ? workflow.indexOf('\n  # ', start)
+    : workflow.indexOf('\r\n  # ', start);
+  const step = workflow.slice(start, end === -1 ? undefined : end);
+
+  assert.match(step, /if: .*github\.event_name == 'push'/, `${path}'s production BOM is not push-only`);
+  assert.match(
+    step,
+    /needs\.preflight\.outputs\.platform_release == 'true'/,
+    `${path}'s production BOM is not gated on a platform release`,
+  );
+  assert.match(
+    step,
+    /steps\.tags\.outputs\.latest == 'true'/,
+    `${path}'s production BOM can be overwritten by a test build`,
+  );
+});
+
 // ── Mobile release build ─────────────────────────────────────────────────────
 
-test('the release workflow builds the APK on every release, not only when mobile changed', () => {
-  // The job is a release deliverable: every master run must publish an installable APK.
-  // It used to be gated on dorny/paths-filter over `econoflow-mobile/**`, so a release
-  // whose diff touched nothing under that directory skipped all of its steps and still
-  // reported success - the run "passed" having produced no APK at all
-  // (run 41239728476, android-build: every step skipped, conclusion success).
+test('the release workflow builds the APK only for an app version release or a manual test', () => {
+  // The APK is a release deliverable on its own line. It is gated by the app
+  // version decision, not by a changed-path filter: a normal mobile merge must not
+  // produce a new app build, while a manual dispatch remains a test build.
   const path = '.github/workflows/Release.yml';
   const workflow = read(path);
 
   // Take the mobile job on its own, so a filter elsewhere cannot satisfy this test.
-  const jobStart = workflow.indexOf('android-build:');
-  assert.ok(jobStart !== -1, `${path} no longer has an android-build job`);
-  const job = workflow.slice(jobStart);
+  const jobMatch = /\n  android:\r?\n([\s\S]*?)(?=\r?\n  release-platform:)/.exec(workflow);
+  assert.ok(jobMatch, `${path} no longer has an android job`);
+  const job = jobMatch[1];
 
   assert.doesNotMatch(
     job,
-    /paths-filter|paths_filter|paths-filter/,
-    `${path}'s android-build still filters on changed paths, so a release without mobile ` +
-      'changes silently publishes no APK',
+    /paths-filter|paths_filter/,
+    `${path}'s android job filters on changed paths instead of the app release decision`,
   );
 
-  // Every step that produces the APK has to run unconditionally: an `if:` that is not the
-  // manual-run guard skips it exactly when the release still needs the artefact.
-  // The file is checked out with CRLF on some machines, so match either line ending.
+  assert.match(
+    job,
+    /needs\.preflight\.outputs\.app_release == 'true'/,
+    `${path}'s android job is not gated on an app version release`,
+  );
+  assert.match(
+    job,
+    /github\.event_name == 'workflow_dispatch'/,
+    `${path}'s android job has no manual test-build path`,
+  );
+
+  // The APK-producing steps themselves must not carry a stale mobile-path filter.
   for (const stepName of [
     'Install mobile dependencies',
     'Generate Android native project',
@@ -1081,7 +1111,7 @@ test('the release workflow builds the APK on every release, not only when mobile
     assert.doesNotMatch(
       step[1],
       /^ {6}if: .*mobile/m,
-      `"${stepName}" is still gated on mobile changes, so the release can skip the APK`,
+      `"${stepName}" is still gated on mobile changes rather than the app version`,
     );
   }
 });

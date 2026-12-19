@@ -1,21 +1,25 @@
 name: Release
 
-# The release pipeline for master: one run builds and pushes the application image and
-# publishes the Android APK.
+# The image is built on every push to master so test deployments can follow
+# `:master`. `:latest` and an immutable version tag are published only when the
+# platform VERSION increases. A version increase is also what creates the GitHub
+# tag and release; an ordinary merge creates neither.
 #
-# This file replaces two workflows that each published half of the release
-# (Release.yml, which built on Windows and deployed over FTP, and docker-publish.yml):
+# The Android APK follows the same rule on its own version: it is built only when
+# the app version changes. A manual dispatch builds test artifacts from the chosen
+# ref but is not a release and never moves `:master`, `:latest`, or a GitHub tag.
 #
-#   - The FTP/IIS deployment is gone, together with the deployment host it targeted.
-#     The image is what runs now.
-#   - The Windows `dotnet publish` is gone with it. The image's API stage performs that
-#     publish for linux-x64, so building it twice would only produce an artefact nothing
-#     consumes.
-#   - The SBOM, the image digest and the mobile build are kept: they are the parts of a
-#     release that are still needed, and they now live in one run.
+# There are two independently versioned lines:
+#   Platform  VERSION                     + CHANGELOG.md
+#   App       econoflow-mobile/app.json   + econoflow-mobile/CHANGELOG.md
 #
-# workflow_dispatch exists so a release can be built from a BRANCH without merging. It
-# publishes a ref-scoped image tag and deliberately does NOT move `latest`.
+# The preflight job rejects a missing base, a version that does not increase, a
+# missing changelog section, an app version change without a higher Android
+# versionCode, and a release tag already attached to another commit. The same
+# checks run on pull requests in BuildAndTests.yml.
+#
+# workflow_dispatch exists for test builds without merging. It deliberately does
+# NOT move `latest` or create a release.
 
 permissions:
   contents: read
@@ -27,17 +31,104 @@ on:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  # Releasing is a read-modify-write of mutable tags. A newer merge must wait for
+  # the running release rather than cancel it half-way through, and queued merges
+  # must not be evicted from the default single pending slot.
+  cancel-in-progress: false
+  queue: max
 
 jobs:
-  # ── Application image: build, push, attest ─────────────────────────────────
-  build-and-push:
+  preflight:
+    name: Release metadata
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      platform_release: ${{ steps.plan.outputs.platform_release }}
+      app_release: ${{ steps.plan.outputs.app_release }}
+      platform_version: ${{ steps.plan.outputs.platform_version }}
+      app_version: ${{ steps.plan.outputs.app_version }}
+      app_version_code: ${{ steps.plan.outputs.app_version_code }}
+      platform_tag: ${{ steps.plan.outputs.platform_tag }}
+      app_tag: ${{ steps.plan.outputs.app_tag }}
+      platform_tag_state: ${{ steps.plan.outputs.platform_tag_state }}
+      app_tag_state: ${{ steps.plan.outputs.app_tag_state }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # The base of a push and the current release tags must be reachable.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+
+      - name: Validate release metadata
+        run: |
+          node scripts/version.mjs --check
+          node scripts/release-notes.mjs --check --all
+
+      - name: Compute image name
+        id: image
+        env:
+          REGISTRY: ${{ secrets.GITEA_REGISTRY || 'gitea.fpssoftware.uk' }}
+          OWNER: ${{ secrets.GITEA_REGISTRY_OWNER || 'fps-software' }}
+        run: |
+          echo "image=${REGISTRY}/${OWNER}/econoflow" >> "$GITHUB_OUTPUT"
+
+      - name: Compute release plan
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            node scripts/release-plan.mjs \
+              --event workflow_dispatch \
+              --ref "$GITHUB_REF" \
+              --github-output "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "${BASE_SHA:-}" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            echo "::error::A push has no base commit; refusing to guess whether this is a release."
+            exit 1
+          fi
+
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$BASE_SHA" || {
+              echo "::error::Base commit ${BASE_SHA} is not available; refusing to guess whether this is a release."
+              exit 1
+            }
+          fi
+
+          node scripts/release-plan.mjs \
+            --event push \
+            --base "$BASE_SHA" \
+            --ref "$GITHUB_REF" \
+            --github-output "$GITHUB_OUTPUT"
+
+  # ── Application image: build, push, attest ─────────────────────────────────
+  image:
+    name: Application image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: preflight
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -57,36 +148,43 @@ jobs:
           username: ${{ secrets.GITEA_REGISTRY_USERNAME }}
           password: ${{ secrets.GITEA_REGISTRY_TOKEN }}
 
-      # The `latest` tag is what the cluster's image updater watches. Only a push to
-      # master may move it.
-      #
-      # A manual run from a branch publishes a ref-scoped tag instead, deliberately: a
-      # branch build must be able to produce an image and a digest WITHOUT becoming the
-      # image anything deploys.
-      - name: Compute tags
-        id: tags
+      - name: Resolve the current master pointers
+        id: master
+        if: github.event_name == 'push'
         run: |
           set -euo pipefail
-          REGISTRY="${{ secrets.GITEA_REGISTRY || 'gitea.fpssoftware.uk' }}"
-          OWNER="${{ secrets.GITEA_REGISTRY_OWNER || 'fps-software' }}"
-          IMAGE="${REGISTRY}/${OWNER}/econoflow"
+          git fetch --no-tags origin refs/heads/master
+          echo "tip=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$(git show FETCH_HEAD:VERSION)" >> "$GITHUB_OUTPUT"
 
-          # The commit SHA tag is always published: it is the immutable handle a
-          # deployment should pin, and the one whose digest gets recorded.
-          TAGS="${IMAGE}:${{ github.sha }}"
-
-          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
-            TAGS="${TAGS}"$'\n'"${IMAGE}:latest"
-            echo "Release build on master: publishing :${{ github.sha }} and :latest"
-          else
-            SAFE_REF="$(echo '${{ github.ref_name }}' | tr '/' '-')"
-            TAGS="${TAGS}"$'\n'"${IMAGE}:${SAFE_REF}"
-            echo "Manual build from '${SAFE_REF}': publishing :${{ github.sha }} and :${SAFE_REF}, NOT latest"
-          fi
-
-          echo "tags<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$TAGS" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+      # The SHA tag is always present. The moving test tag is only updated by a
+      # build that is still current, and `latest` only by a release whose version
+      # is still current on master. The policy is in a tested script rather than
+      # in inline shell, so an ordinary merge cannot accidentally publish latest.
+      - name: Compute tags
+        id: tags
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          IMAGE: ${{ needs.preflight.outputs.image }}
+          RELEASE: ${{ needs.preflight.outputs.platform_release }}
+          VERSION: ${{ needs.preflight.outputs.platform_version }}
+          CURRENT_TIP: ${{ steps.master.outputs.tip }}
+          CURRENT_VERSION: ${{ steps.master.outputs.version }}
+        run: |
+          node scripts/image-tags.mjs \
+            --event "$EVENT_NAME" \
+            --ref "$REF" \
+            --ref-name "$REF_NAME" \
+            --sha "$SHA" \
+            --image "$IMAGE" \
+            --release "$RELEASE" \
+            --version "$VERSION" \
+            --current-tip "${CURRENT_TIP:-none}" \
+            --current-version "${CURRENT_VERSION:-none}" \
+            --github-output "$GITHUB_OUTPUT"
 
       - name: Build and push image
         uses: docker/build-push-action@v7
@@ -113,11 +211,6 @@ jobs:
       # standalone CycloneDX SBOM kept with the release artefacts so that triage does not
       # need registry access or the buildx cache - it is what answers "is this CVE
       # affecting our product?" inside the CRA Article 14 window.
-      - name: Install Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22.x'
-
       - name: Install CycloneDX
         run: dotnet tool install --global CycloneDX --version 6.3.1
 
@@ -137,11 +230,15 @@ jobs:
       # A digest-pinned Deployment does NOT follow a tag, and re-resolving it by hand is
       # where time is lost. Print it in the run summary so it is recorded with the release.
       - name: Record the image digest
+        id: digest
+        env:
+          IMAGE: ${{ needs.preflight.outputs.image }}
+          PLATFORM_RELEASE: ${{ needs.preflight.outputs.platform_release }}
+          PLATFORM_VERSION: ${{ needs.preflight.outputs.platform_version }}
+          MASTER_MOVED: ${{ steps.tags.outputs.master }}
+          LATEST_MOVED: ${{ steps.tags.outputs.latest }}
         run: |
           set -euo pipefail
-          REGISTRY="${{ secrets.GITEA_REGISTRY || 'gitea.fpssoftware.uk' }}"
-          OWNER="${{ secrets.GITEA_REGISTRY_OWNER || 'fps-software' }}"
-          IMAGE="${REGISTRY}/${OWNER}/econoflow"
 
           DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${{ github.sha }}" \
             --format '{{.Manifest.Digest}}')"
@@ -155,20 +252,27 @@ jobs:
             echo "| commit | \`${{ github.sha }}\` |"
             echo "| **digest** | \`${DIGEST}\` |"
             echo "| pin as | \`${IMAGE}@${DIGEST}\` |"
+            echo "| platform version | \`${PLATFORM_VERSION}\` |"
+            echo "| master tag moved | ${MASTER_MOVED} |"
+            echo "| latest tag moved | ${LATEST_MOVED} |"
             echo ""
-            if [ "${{ github.ref }}" != "refs/heads/master" ]; then
-              echo "> Built from a branch: \`latest\` was **not** moved."
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "> Manual build: this is not a release and neither \`master\` nor \`latest\` was changed."
+            elif [ "$PLATFORM_RELEASE" != "true" ]; then
+              echo "> No platform version increase on this merge: \`latest\` was **not** moved."
+            elif [ "$LATEST_MOVED" != "true" ]; then
+              echo "> A newer platform version is current on \`master\`: \`latest\` was **not** moved."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "IMAGE_DIGEST=${DIGEST}" >> "$GITHUB_ENV"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
           echo "::notice title=Image digest::${IMAGE}@${DIGEST}"
 
-      # Publish the BOM to Dependency-Track so new CVEs are matched against what we ship.
-      # Master only: a branch build must not create or overwrite project versions in
-      # the portfolio.
+      # Publish the production BOM only when this release actually moves `latest`.
+      # An ordinary merge is a test image, a manual dispatch is test-only, and a
+      # superseded version has not become production.
       - name: Publish SBOM to Dependency-Track
-        if: github.ref == 'refs/heads/master'
+        if: github.event_name == 'push' && needs.preflight.outputs.platform_release == 'true' && steps.tags.outputs.latest == 'true'
         env:
           DTRACK_URL: https://dtrack.fpssoftware.uk
           DTRACK_API_KEY: ${{ secrets.DTRACK_API_KEY }}
@@ -205,13 +309,14 @@ jobs:
           echo
 
   # ── Mobile: standalone APK ─────────────────────────────────────────────────
-  # Built on every release, not only when `econoflow-mobile/**` changed. The APK is a
-  # release deliverable: gating it on a path filter made a release whose diff touched
-  # nothing under that directory skip every step and still report success, so the run
-  # published no mobile build at all.
-  android-build:
+  # Built only for an app version bump, or for an explicit manual test run. A mobile
+  # source change without a version bump ships no APK.
+  android:
+    name: Android release APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    needs: preflight
+    if: needs.preflight.outputs.app_release == 'true' || github.event_name == 'workflow_dispatch'
 
     steps:
     - uses: actions/checkout@v7
@@ -319,9 +424,165 @@ jobs:
         # repo Settings → Secrets → Actions → New repository secret
         SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
+    - name: Stage the versioned APK
+      id: apk
+      run: |
+        set -euo pipefail
+        version="$(node scripts/version.mjs --print app)"
+        code="$(node scripts/version.mjs --print code)"
+        source="./econoflow-mobile/android/app/build/outputs/apk/release/app-release.apk"
+        target="./econoflow-mobile/android/app/build/outputs/apk/release/econoflow-mobile-${version}-${code}.apk"
+        test -s "$source"
+        cp "$source" "$target"
+        echo "path=${target}" >> "$GITHUB_OUTPUT"
+
     - name: Upload release APK
       uses: actions/upload-artifact@v7
       with:
         name: android-release-apk
-        path: ./econoflow-mobile/android/app/build/outputs/apk/release/app-release.apk
+        path: ${{ steps.apk.outputs.path }}
         retention-days: 30
+        if-no-files-found: error
+
+  # ── GitHub releases ────────────────────────────────────────────────────────
+  # Tags are created only after the artifacts they describe succeed. The
+  # publication steps are idempotent: a re-run repairs an existing release rather
+  # than creating a second one.
+  release-platform:
+    name: GitHub release — Platform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [preflight, image]
+    if: needs.preflight.outputs.platform_release == 'true'
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.preflight.outputs.platform_tag }}
+      VERSION: ${{ needs.preflight.outputs.platform_version }}
+      IMAGE: ${{ needs.preflight.outputs.image }}
+      DIGEST: ${{ needs.image.outputs.digest }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+
+      - name: Prepare release notes
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          node scripts/release-notes.mjs --line platform --output "$notes"
+          {
+            echo
+            echo "**Container image:** \`${IMAGE}:${VERSION}\`"
+            echo
+            echo "**Digest:** \`${DIGEST}\`"
+            echo
+            echo "Test deployments follow \`:master\`; production follows \`:latest\`."
+          } >> "$notes"
+
+      - name: Verify tag target
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote --tags origin "refs/tags/${TAG}")"
+          if [ -n "$remote" ]; then
+            tag_sha="$(printf '%s\n' "$remote" | awk '$2 ~ /\^\{\}$/ { print $1 }' | head -n 1)"
+            [ -n "$tag_sha" ] || tag_sha="$(printf '%s\n' "$remote" | awk '{ print $1 }' | head -n 1)"
+            if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag ${TAG} already exists at another commit; refusing to publish."
+              exit 1
+            fi
+          fi
+
+      - name: Publish GitHub release
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          title="EconoFlow Platform v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file "$notes"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes"
+          fi
+
+  release-app:
+    name: GitHub release — App
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [preflight, android]
+    if: needs.preflight.outputs.app_release == 'true'
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.preflight.outputs.app_tag }}
+      VERSION: ${{ needs.preflight.outputs.app_version }}
+      APP_VERSION_CODE: ${{ needs.preflight.outputs.app_version_code }}
+      APK: dist/econoflow-mobile-${{ needs.preflight.outputs.app_version }}-${{ needs.preflight.outputs.app_version_code }}.apk
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+
+      - name: Download release APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-release-apk
+          path: dist
+
+      - name: Verify the release APK
+        run: |
+          set -euo pipefail
+          test -s "$APK" || {
+            echo "::error::The release APK $APK was not found."
+            exit 1
+          }
+
+      - name: Prepare release notes
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          node scripts/release-notes.mjs --line app --output "$notes"
+          {
+            echo
+            echo "**Android versionCode:** ${APP_VERSION_CODE}"
+            echo
+            echo "The APK is attached to this release."
+          } >> "$notes"
+
+      - name: Verify tag target
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote --tags origin "refs/tags/${TAG}")"
+          if [ -n "$remote" ]; then
+            tag_sha="$(printf '%s\n' "$remote" | awk '$2 ~ /\^\{\}$/ { print $1 }' | head -n 1)"
+            [ -n "$tag_sha" ] || tag_sha="$(printf '%s\n' "$remote" | awk '{ print $1 }' | head -n 1)"
+            if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag ${TAG} already exists at another commit; refusing to publish."
+              exit 1
+            fi
+          fi
+
+      - name: Publish GitHub release
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          title="EconoFlow App v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file "$notes"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes"
+          fi
+
+          gh release upload "$TAG" "$APK" --clobber

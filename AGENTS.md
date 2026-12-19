@@ -98,6 +98,7 @@ dotnet list package --vulnerable --include-transitive # NuGet vulnerability scan
 - `global.json` pins the SDK to 10.0.0 (`rollForward: latestMajor`)
 - All `dotnet restore` / `dotnet build` / `dotnet test` commands target explicit `.csproj` files (never the `.sln`) to skip `easyfinance.client.esproj` which has no target framework
 - `EASBuild.yml` is mobile-only and not affected
+- `Release.yml` builds a test image on every push to `master` (`:<sha>` and `:master`); only a platform `VERSION` increase publishes `:<version>` and `:latest` and creates the GitHub tag/release. The APK is built only for an app version increase. `.github/workflows/BuildAndTests.yml` validates the same release metadata on pull requests. See `docs/releasing.md`.
 
 EF Core migration (note `--configuration release`):
 ```powershell
@@ -144,7 +145,7 @@ npx cypress run           # headless E2E (requires backend at localhost:7003)
 - CI runs Angular tests with `--watch=false --browsers=ChromeHeadlessCI`.
 - i18n via `@ngx-translate` — JSON files in `src/assets/i18n/`.
 - `core/` for singletons, `features/` per domain (project, category, expense, etc.).
-- Frontend `version.json` at `src/assets/version.json` is auto-bumped on PRs with frontend changes via CI.
+- Platform version lives in root `VERSION` and is generated into `easyfinance.client/src/assets/version.json` with `node scripts/version.mjs --sync`. It is not auto-bumped; bump it only for a platform release (see `docs/releasing.md`). The mobile app version is `econoflow-mobile/app.json` (`expo.version`, with an incrementing Android `versionCode`).
 
 ## Mobile
 

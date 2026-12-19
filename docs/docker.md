@@ -358,10 +358,10 @@ Logs are written to stdout/stderr and a local rolling file; in the cluster Grafa
 Alloy collects container logs into Loki.
 
 
-## GitHub secrets (for the publish workflow)
+## GitHub secrets (for the release workflow)
 
-`.github/workflows/docker-publish.yml` runs on **push to `master`** and pushes
-the image to the registry. It needs these repository secrets:
+`.github/workflows/Release.yml` builds the image on every push to `master` and
+pushes it to the registry. It needs these repository secrets:
 
 | Secret | Purpose |
 |---|---|
@@ -377,8 +377,18 @@ Optional overrides (defaults shown):
 | `GITEA_REGISTRY` | `gitea.fpssoftware.uk` | Registry host. |
 | `GITEA_REGISTRY_OWNER` | `fps-software` | Owner/repository path under which the image is pushed. |
 
-The image is tagged `gitea.fpssoftware.uk/<owner>/econoflow:<git-sha>` and
-`...:latest`.
+The image tags are:
+
+| Tag | When it is published |
+|---|---|
+| `<git-sha>` | Every build; the immutable handle to pin |
+| `master` | Every push to master, for test deployments (only while that commit is the current tip) |
+| `<version>` | Only when the platform `VERSION` increases |
+| `latest` | Only in a platform release whose version is still current on master |
+| `branch-<name>` | A manual test build; never a production pointer |
+
+Production should follow `latest` or a pinned version/digest. Test deployments should
+follow `master`. See [releasing.md](releasing.md) for the release process.
 
 > Create the Gitea token at **User Settings â†’ Applications â†’ Generate New
 > Token**, selecting the `read:package` and `write:package` scopes. Add
@@ -400,7 +410,7 @@ fail the restore with `NU1301`.
 `scripts/nuget-source-mapping.test.ps1` fails the build if that regression reappears.
 
 > **Known exposure, not introduced here:** the token is passed as a build arg, and
-> `docker-publish.yml` builds with `provenance: mode=max` and a `type=local,...,mode=max`
+> `Release.yml` builds with `provenance: mode=max` and a `type=local,...,mode=max`
 > buildx cache. BuildKit records build-arg values in provenance attestations and cache
 > metadata, so the token is visible to anyone who can read the attestation or the cache.
 > It is scoped to the build stage (the `runtime` image is a separate `FROM` and never

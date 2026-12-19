@@ -484,5 +484,7 @@
   "BUDGET_WARNING": "Warning: Budget for '{{ expenseName }}' in project '{{ projectName }}' is nearly exhausted (80%).",
   "UndoDelete": "Deleted. Undo?",
   "UndoArchive": "Archived. Undo?",
-  "ButtonUndo": "Undo"
+  "ButtonUndo": "Undo",
+  "About": "About",
+  "VersionLabel": "Version"
 }

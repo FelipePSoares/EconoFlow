@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
   actions: read
   checks: write
   pull-requests: read
@@ -32,58 +32,16 @@ jobs:
       with:
         node-version: '22.x'
 
-    - name: Detect frontend changes in PR
-      id: changes
-      uses: dorny/paths-filter@v4
-      with:
-        filters: |
-          client:
-            - 'easyfinance.client/src/**'
-          version_files:
-            - 'easyfinance.client/src/assets/version.json'
-            - 'easyfinance.client/src/app/core/utils/loaders/translate-http-loader.ts'
-
-    - name: Auto bump frontend version for PR changes
-      if: >
-        steps.changes.outputs.client == 'true' &&
-        steps.changes.outputs.version_files != 'true' &&
-        github.actor != 'github-actions[bot]' &&
-        github.event.pull_request.head.repo.full_name == github.repository
-      shell: bash
+    # A release is a version increase, not a merge. Validate the metadata a PR
+    # proposes so a missing changelog section or Android versionCode is caught
+    # before it reaches master; the release workflow repeats these checks.
+    - name: Validate release metadata
+      env:
+        BASE_REF: origin/${{ github.base_ref }}
       run: |
-        VERSION_FILE="easyfinance.client/src/assets/version.json"
-
-        CURRENT_VERSION=$(node -e "const fs=require('fs');const v=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));process.stdout.write(v.versionNumber);" "$VERSION_FILE")
-
-        BASE_VERSION=$(git show origin/${{ github.base_ref }}:"${VERSION_FILE}" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>process.stdout.write(JSON.parse(d).versionNumber));")
-        if [ "$CURRENT_VERSION" != "$BASE_VERSION" ]; then
-          echo "Version already bumped to $CURRENT_VERSION (base: $BASE_VERSION). Skipping."
-          exit 0
-        fi
-
-        IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
-        NEXT_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
-
-        node -e "
-          const fs = require('fs');
-          const versionFile = process.argv[1];
-          const nextVersion = process.argv[2];
-          const json = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
-          json.versionNumber = nextVersion;
-          fs.writeFileSync(versionFile, JSON.stringify(json, null, 2) + '\n');
-        " "$VERSION_FILE" "$NEXT_VERSION"
-
-        git config user.name "github-actions[bot]"
-        git config user.email "github-actions[bot]@users.noreply.github.com"
-        git add "$VERSION_FILE"
-
-        if git diff --cached --quiet; then
-          echo "Version files already up to date."
-          exit 0
-        fi
-
-        git commit -m "chore(ci): bump frontend version to ${NEXT_VERSION}"
-        git push origin "HEAD:${{ github.head_ref }}"
+        node scripts/version.mjs --check
+        node scripts/release-notes.mjs --check --all
+        node scripts/release-plan.mjs --event check --base "$BASE_REF"
 
     - name: Setup .NET
       uses: actions/setup-dotnet@v6

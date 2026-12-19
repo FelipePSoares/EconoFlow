@@ -112,15 +112,28 @@ npx cypress open     # interactive
 ## 🐳 Docker / Container
 
 The application is distributed as a single container (ASP.NET Core API + Angular SPA),
-published to the self-hosted Gitea registry (`gitea.fpssoftware.uk`) on push to `master`.
-See [docs/docker.md](docs/docker.md) for the image, required runtime environment
-variables, and the GitHub secrets used by `.github/workflows/docker-publish.yml`.
+built on every push to `master` and published to the self-hosted Gitea registry
+(`gitea.fpssoftware.uk`). Each build carries the commit-SHA tag and the moving `master`
+tag for test deployments; production `latest` moves only in a platform release. See
+[docs/docker.md](docs/docker.md) for the image, required runtime environment variables
+and the GitHub secrets, and [docs/releasing.md](docs/releasing.md) for the release
+process and tag policy.
 
 The security-update support period and the user-facing security instructions — how to report a
 vulnerability, how to configure a self-hosted deployment safely, and how updates arrive — are
 published at [econoflow.pt/security](https://econoflow.pt/security), with the long form in
 [docs/security-user-guide.md](docs/security-user-guide.md) and the policy in
 [SECURITY.md](SECURITY.md).
+
+## 📦 Releases
+
+The platform and Android app have independent versions, changelogs and GitHub release
+tags. A platform version increase, not an ordinary merge, is what publishes
+`latest`; an app version increase is what creates an APK. Each line creates its own
+GitHub tag/release. The running platform version is shown in Settings → Account on
+the website; the installed app version and build are shown on the Profile screen.
+
+See [docs/releasing.md](docs/releasing.md) for the steps.
 
 ## Contributors
 
@@ -129,4 +142,3 @@ Welcome to join us and contribute code to EconoFlow together.
 <a href="https://github.com/FelipePSoares/EconoFlow/graphs/contributors">
    <img src="https://contrib.rocks/image?repo=FelipePSoares/EconoFlow" />
 </a>
-

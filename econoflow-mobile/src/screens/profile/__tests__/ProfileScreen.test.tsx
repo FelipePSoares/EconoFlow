@@ -54,6 +54,11 @@ jest.mock('../../../theme/useAuroraSkin', () => ({
   useAuroraSkin: () => ({ dark: false, ink: '#000', ink2: '#666', hair: '#ccc' }),
 }));
 
+const mockGetAppVersionInfo = jest.fn();
+jest.mock('../../../utils/appVersion', () => ({
+  getAppVersionInfo: () => mockGetAppVersionInfo(),
+}));
+
 jest.mock('../../../components/common/GlassScreen', () => {
   const React = require('react');
   const { View } = require('react-native');
@@ -239,6 +244,7 @@ const pressAndSettle = async (element: Parameters<typeof fireEvent.press>[0]) =>
 };
 
 beforeEach(() => {
+  mockGetAppVersionInfo.mockReturnValue({ version: '1.0.0', build: '2' });
   const { useBiometricStore } = jest.requireMock('../../../store/biometricStore');
   useBiometricStore.mockReturnValue({ biometricEnabled: false, clearBiometric: mockClearBiometric });
   const { useBiometricToggle } = jest.requireMock('../../../hooks/useBiometricToggle');
@@ -247,6 +253,26 @@ beforeEach(() => {
     isPending: false,
     enabled: true,
     setBiometricEnabled: jest.fn().mockResolvedValue({ ok: true }),
+  });
+});
+
+describe('ProfileScreen – installed version', () => {
+  it('shows the native app version and build', async () => {
+    mockGetAppVersionInfo.mockReturnValue({ version: '1.0.0', build: '2' });
+
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    expect(screen.getByTestId('app-version')).toHaveTextContent(
+      'VersionLabel 1.0.0 (BuildLabel 2)',
+    );
+  });
+
+  it('does not show a hard-coded version when the binary reports none', async () => {
+    mockGetAppVersionInfo.mockReturnValue({ version: null, build: null });
+
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    expect(screen.queryByTestId('app-version')).toBeNull();
   });
 });
 
@@ -927,7 +953,6 @@ describe('ProfileScreen – security and support', () => {
     expect(openUrlSpy).toHaveBeenCalledWith(securityPageUrl);
   });
 });
-
 
 
 

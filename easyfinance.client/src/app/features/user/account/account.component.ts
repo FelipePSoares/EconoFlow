@@ -22,6 +22,7 @@ import { compare } from 'fast-json-patch';
 import { GlobalService } from '../../../core/services/global.service';
 import { WebPushService } from '../../../core/services/web-push.service';
 import { PrivacyModeService } from '../../../core/services/privacy-mode.service';
+import { AppVersionComponent } from '../../../core/components/app-version/app-version.component';
 
 @Component({
   selector: 'app-account',
@@ -36,7 +37,8 @@ import { PrivacyModeService } from '../../../core/services/privacy-mode.service'
     MatOptionModule,
     MatSlideToggleModule,
     TranslateDirective,
-    TranslatePipe
+    TranslatePipe,
+    AppVersionComponent
   ],
   templateUrl: './account.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

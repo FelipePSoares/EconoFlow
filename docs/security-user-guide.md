@@ -98,9 +98,9 @@ unreachable. See [`docs/docker.md`](docker.md#runtime-environment-variables).
 
 ## 3. Secure installation and configuration
 
-1. **Pin the image by digest**, not by a mutable tag. `:latest` is what the cluster's image
-   updater tracks; every published image also carries an immutable commit-SHA tag and a
-   digest that is recorded in the release.
+1. **Pin the image by digest**, not by a mutable tag. Production tracks `:latest`, which
+   moves only in a platform release; test deployments use `:master`. Every published image
+   also carries an immutable commit-SHA tag and a digest that is recorded in the release.
 2. **Keep secrets in the platform's secret store** (a Kubernetes `Secret`, a SealedSecret, or
    the equivalent) — never in the image, a Compose file checked into a repository, or an
    environment file committed by mistake. Rotating a secret is a plain redeploy with the new
@@ -126,9 +126,10 @@ unreachable. See [`docs/docker.md`](docker.md#runtime-environment-variables).
 
 ## 4. Security updates
 
-- Security updates are published as **new releases**. For the container image, that is a
-  new push to `master` — a new `:latest` plus a new immutable commit-SHA tag and digest, built
-  from the fixed source and announced in the release notes with its SBOM.
+- Security updates are published as **new releases**. For the container image, a new
+   platform version publishes a new `:latest` plus an immutable version and commit-SHA tag
+   and digest, built from the fixed source and recorded in the GitHub release. Ordinary
+   merges only produce test images and do not move production.
 - The hosted service and the mobile apps are updated by us: the hosted deployment is rolled
   by the image updater as soon as a fixed release exists, and the store releases are published
   with the fix. The web client also checks the running version against the published one and
