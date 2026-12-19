@@ -131,6 +131,10 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
                 ? notification.User.NotificationChannels
                 : notification.LimitNotificationChannels & notification.User.NotificationChannels;
             var nonEmailChannels = notificationChannels & ~NotificationChannels.Email;
+            // A notification with recorded e-mail attempts is back here because an SMTP
+            // attempt failed; its non-e-mail channels were already dispatched on the first
+            // pass and must not be repeated.
+            var isEmailRetry = notification.EmailAttempts > 0;
 
             if (notificationChannels == NotificationChannels.None)
             {
@@ -143,7 +147,7 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
             try
             {
                 var nonEmailResult = AppResponse.Success();
-                if (nonEmailChannels != NotificationChannels.None)
+                if (!isEmailRetry && nonEmailChannels != NotificationChannels.None)
                 {
                     var nonEmailCompound = new NotificationChannelFactory(scope.ServiceProvider)
                         .Create(nonEmailChannels);

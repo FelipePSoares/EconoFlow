@@ -519,7 +519,9 @@ row whose queue entry was lost becomes claimable again after
 `NotificationFallback.QueueTimeoutSeconds`; failed SMTP attempts are retried with
 exponential backoff (`MaxAttempts`, `RetryBaseDelaySeconds`, capped by
 `RetryMaxDelaySeconds`). Non-e-mail-only paths keep marking `Sent` (or `Pending` on
-failure).
+failure). A row returned to `Pending` by a failed e-mail attempt (`EmailAttempts > 0`)
+retries only the e-mail channel; its non-e-mail channels were already dispatched on the
+first pass.
 
 The `Channel<NotificationRequest>` is bounded (`BackgroundQueues:NotificationCapacity`,
 default 1000). If it is full, `NotificationService` logs a warning and relies on the

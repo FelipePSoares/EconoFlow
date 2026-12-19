@@ -11,7 +11,10 @@ using EasyFinance.Application.DTOs.BackgroundService.Email;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
 using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.EmailService;
+using EasyFinance.Application.Features.ExpoPushTokenService;
+using EasyFinance.Application.Features.NotificationMessageResolver;
 using EasyFinance.Application.Features.NotificationService;
+using EasyFinance.Application.Features.WebPushService;
 using EasyFinance.Common.Tests.AccessControl;
 using EasyFinance.Domain.Account;
 using FluentAssertions;
@@ -423,6 +426,97 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 Times.Never);
         }
 
+        [Fact]
+        public async Task ExecuteAsync_WhenNotificationIsAnEmailRetry_ShouldDispatchNonEmailChannelsOnlyOnce()
+        {
+            var fresh = CreateEmailAndPushNotification();
+            fresh.SetId(Guid.NewGuid());
+            var retry = CreateEmailAndPushNotification();
+            retry.SetId(fresh.Id);
+            retry.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(-1), maxAttempts: 5);
+
+            var notificationServiceMock = new Mock<INotificationService>();
+            notificationServiceMock
+                .Setup(service => service.GetEmailDeliveryCandidatesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
+            var claimCount = 0;
+            notificationServiceMock
+                .Setup(service => service.TryClaimEmailDeliveryAsync(fresh.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .Returns(() => Task.FromResult(
+                    Interlocked.Increment(ref claimCount) == 1
+                        ? AppResponse<Notification>.Success(fresh)
+                        : AppResponse<Notification>.Success(retry)));
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(fresh.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliverySucceededAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
+
+            var emailSent = 0;
+            var allEmailsSent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var emailServiceMock = new Mock<IEmailService>();
+            emailServiceMock
+                .Setup(service => service.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<EmailTemplates>(),
+                    It.IsAny<CultureInfo>(),
+                    It.IsAny<(string token, string replaceWith)[]>()))
+                .Returns(() =>
+                {
+                    if (Interlocked.Increment(ref emailSent) == 2)
+                        allEmailsSent.TrySetResult(true);
+                    return Task.FromResult(AppResponse.Success());
+                });
+
+            var tokenServiceMock = new Mock<IExpoPushTokenService>();
+            tokenServiceMock
+                .Setup(service => service.GetActiveTokensForUserAsync(It.IsAny<Guid>()))
+                .ReturnsAsync(Array.Empty<string>());
+
+            var channel = Channel.CreateUnbounded<NotificationRequest>();
+            using var serviceProvider = CreateServiceProvider(
+                notificationServiceMock.Object,
+                emailServiceMock.Object,
+                services =>
+                {
+                    services.Configure<WebPushOptions>(options => options.AppPushConfigured = true);
+                    services.AddScoped(_ => tokenServiceMock.Object);
+                    services.AddScoped(_ => new Mock<IExpoPushClient>().Object);
+                    services.AddScoped(_ => new Mock<INotificationMessageResolver>().Object);
+                    services.AddTransient<PushChannel>();
+                });
+            var service = CreateService(channel, serviceProvider);
+
+            await service.StartAsync(CancellationToken.None);
+            try
+            {
+                await channel.Writer.WriteAsync(new NotificationRequest { NotificationId = fresh.Id });
+                await channel.Writer.WriteAsync(new NotificationRequest { NotificationId = fresh.Id });
+
+                await allEmailsSent.Task.WaitAsync(Timeout);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+            }
+
+            tokenServiceMock.Verify(
+                service => service.GetActiveTokensForUserAsync(It.IsAny<Guid>()),
+                Times.Once);
+            emailServiceMock.Verify(
+                service => service.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<EmailTemplates>(),
+                    It.IsAny<CultureInfo>(),
+                    It.IsAny<(string token, string replaceWith)[]>()),
+                Times.Exactly(2));
+        }
+
         private static NotifierService CreateService(
             Channel<NotificationRequest> channel,
             IServiceProvider serviceProvider)
@@ -444,7 +538,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
 
         private static ServiceProvider CreateServiceProvider(
             INotificationService notificationService,
-            IEmailService? emailService = null)
+            IEmailService? emailService = null,
+            Action<IServiceCollection>? configureServices = null)
         {
             var services = new ServiceCollection();
             services.AddLogging();
@@ -456,6 +551,8 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 services.AddTransient<EmailChannel>();
                 services.AddTransient<CompoundNotificationChannel>();
             }
+
+            configureServices?.Invoke(services);
 
             return services.BuildServiceProvider();
         }
@@ -471,6 +568,13 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
         {
             var user = new UserBuilder().Build();
             user.SetNotificationChannels(NotificationChannels.None);
+            return new Notification(user, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
+        }
+
+        private static Notification CreateEmailAndPushNotification()
+        {
+            var user = new UserBuilder().Build();
+            user.SetNotificationChannels(NotificationChannels.Email | NotificationChannels.Push);
             return new Notification(user, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
         }
 

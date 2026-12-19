@@ -378,6 +378,39 @@ namespace EasyFinance.Application.Tests
         }
 
         [Fact]
+        public async Task MarkEmailDeliveryAttemptFailedAsync_ShouldGrowRetryBackoffUpToTheConfiguredCap()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+            var notificationId = notification.Id;
+
+            var service = CreateService(unitOfWork, options: new NotifierFallbackOptions
+            {
+                MaxAttempts = 5,
+                RetryBaseDelaySeconds = 10,
+                RetryMaxDelaySeconds = 30
+            });
+
+            var expectedDelays = new[] { 10, 20, 30, 30 };
+            for (var attempt = 1; attempt <= expectedDelays.Length; attempt++)
+            {
+                var before = DateTime.UtcNow;
+                var result = await service.MarkEmailDeliveryAttemptFailedAsync(notificationId, CancellationToken.None);
+
+                result.Succeeded.Should().BeTrue();
+                var stored = await service.GetAsync(notificationId, CancellationToken.None);
+                stored.Data.EmailAttempts.Should().Be(attempt);
+                stored.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Pending);
+                stored.Data.EmailLockedUntil.Should().BeCloseTo(before.AddSeconds(expectedDelays[attempt - 1]), TimeSpan.FromSeconds(5));
+            }
+        }
+
+        [Fact]
         public async Task MarkEmailDeliveryAttemptFailedAsync_BelowMaxAttempts_ShouldLogRetryScheduledWithAttemptNumber()
         {
             PrepareInMemoryDatabase();
