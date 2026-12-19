@@ -81,7 +81,7 @@ admits them.
 | `zod` (mobile) | the leftover `3.25.76` copy is gone: `@expo/cli` `58.1.24` no longer depends on zod (GHSA-mrhx-c7xc-m3w5) |
 | `decode-uri-component` / `query-string` (mobile) | the chain is gone: `@react-navigation/native` `7.5.3` → `@react-navigation/core` `7.25.1`, which drops `query-string` (GHSA-vcc3-ghjq-m6fr, GHSA-qr28-fpjm-wq7f) |
 | Dead pins (client) | removed `hono` and `ip-address`, which no longer matched anything in the dependency tree |
-| `jasmine-core` (client) | held at `6.3.0`: `7.0.2` makes zone.js's Jasmine patch throw `Cannot assign to read only property 'describe'` before a single spec runs, and the latest `zone.js` (`0.16.4`) does not fix it |
+| `jasmine-core` (client) | held at `6.3.0`: `7.0.2` and `7.1.0` make zone.js's Jasmine patch throw `Cannot assign to read only property 'describe'` before a single spec runs, and the latest `zone.js` (`0.16.4`) does not fix it |
 
 ## Advisories fixed on 2026-10-02
 

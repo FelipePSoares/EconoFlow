@@ -74,7 +74,7 @@ export const NotificationListScreen: React.FC<Props> = ({ navigation }) => {
             color={theme.colors.primary}
           />
         </View>
-        <Text style={[styles.message, { color: ink }]}>{t(item.codeMessage, params)}</Text>
+        <Text style={[styles.message, { color: ink }]}>{t(item.codeMessage, params ?? {})}</Text>
       </TouchableOpacity>
     );
   };
