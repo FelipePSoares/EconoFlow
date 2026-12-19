@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
+using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
 using EasyFinance.Application.Contracts.Persistence;
 using EasyFinance.Application.DTOs.Account;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
@@ -13,6 +14,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace EasyFinance.Application.Tests
 {
@@ -30,7 +32,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var candidates = await service.GetEmailDeliveryCandidatesAsync(10, CancellationToken.None);
 
@@ -47,7 +49,7 @@ namespace EasyFinance.Application.Tests
             var unitOfWork = scope.ServiceProvider.GetRequiredService<Application.Contracts.Persistence.IUnitOfWork>();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var response = await service.CreateNotificationAsync(new NotificationRequestDTO
             {
@@ -75,7 +77,7 @@ namespace EasyFinance.Application.Tests
             var unitOfWork = scope.ServiceProvider.GetRequiredService<Application.Contracts.Persistence.IUnitOfWork>();
             var channel = Channel.CreateBounded<NotificationRequest>(1);
             channel.Writer.TryWrite(new NotificationRequest { NotificationId = Guid.NewGuid() }).Should().BeTrue();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var response = await service.CreateNotificationAsync(new NotificationRequestDTO
             {
@@ -103,7 +105,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var firstClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             firstClaim.Succeeded.Should().BeTrue();
@@ -132,7 +134,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var firstClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             var secondClaim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
@@ -168,7 +170,7 @@ namespace EasyFinance.Application.Tests
                 .FirstAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var response = await service.CreateNotificationAsync(new NotificationRequestDTO
             {
@@ -193,7 +195,7 @@ namespace EasyFinance.Application.Tests
             await unitOfWork.CommitAsync();
 
             var channel = Channel.CreateUnbounded<NotificationRequest>();
-            var service = new NotificationService(unitOfWork, channel, NullLogger<NotificationService>.Instance);
+            var service = CreateService(unitOfWork, channel);
 
             var claim = await service.TryClaimEmailDeliveryAsync(notification.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
             claim.Succeeded.Should().BeTrue();
@@ -206,5 +208,181 @@ namespace EasyFinance.Application.Tests
             stored.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Sent);
             stored.Data.EmailLockedUntil.Should().BeNull();
         }
+
+        [Fact]
+        public async Task MarkEmailDeliveryAsQueuedAsync_ShouldPersistQueuedStatusAndTimeout()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = new Notification(user1, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork, options: new NotifierFallbackOptions { QueueTimeoutSeconds = 300 });
+
+            var before = DateTime.UtcNow;
+            var result = await service.MarkEmailDeliveryAsQueuedAsync(notification.Id, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            var stored = await service.GetAsync(notification.Id, CancellationToken.None);
+            stored.Succeeded.Should().BeTrue();
+            stored.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Queued);
+            stored.Data.EmailLockedUntil.Should().BeCloseTo(before.AddSeconds(300), TimeSpan.FromSeconds(5));
+        }
+
+        [Fact]
+        public async Task GetEmailDeliveryCandidatesAsync_ShouldIncludeStaleQueuedAndEligiblePendingOnly()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+            var freshQueued = CreateEmailNotification();
+            freshQueued.MarkEmailAsQueued(DateTime.UtcNow.AddMinutes(5));
+            var staleQueued = CreateEmailNotification();
+            staleQueued.MarkEmailAsQueued(DateTime.UtcNow.AddMinutes(-5));
+            var backoffPending = CreateEmailNotification();
+            backoffPending.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(5), maxAttempts: 5);
+            var eligiblePending = CreateEmailNotification();
+            eligiblePending.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(-5), maxAttempts: 5);
+
+            foreach (var notification in new[] { freshQueued, staleQueued, backoffPending, eligiblePending })
+                unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork);
+            var candidates = await service.GetEmailDeliveryCandidatesAsync(50, CancellationToken.None);
+
+            candidates.Succeeded.Should().BeTrue();
+            candidates.Data.Should().Contain(staleQueued.Id);
+            candidates.Data.Should().Contain(eligiblePending.Id);
+            candidates.Data.Should().NotContain(freshQueued.Id);
+            candidates.Data.Should().NotContain(backoffPending.Id);
+        }
+
+        [Fact]
+        public async Task TryClaimEmailDeliveryAsync_ShouldClaimStaleQueuedButRejectFreshQueued()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var staleQueued = CreateEmailNotification();
+            staleQueued.MarkEmailAsQueued(DateTime.UtcNow.AddMinutes(-5));
+            var freshQueued = CreateEmailNotification();
+            freshQueued.MarkEmailAsQueued(DateTime.UtcNow.AddMinutes(5));
+            unitOfWork.NotificationRepository.InsertOrUpdate(staleQueued);
+            unitOfWork.NotificationRepository.InsertOrUpdate(freshQueued);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork);
+
+            var staleClaim = await service.TryClaimEmailDeliveryAsync(staleQueued.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
+            var freshClaim = await service.TryClaimEmailDeliveryAsync(freshQueued.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
+
+            staleClaim.Succeeded.Should().BeTrue();
+            staleClaim.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Processing);
+            freshClaim.Failed.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task TryClaimEmailDeliveryAsync_ShouldRespectPendingRetryBackoff()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var backoffPending = CreateEmailNotification();
+            backoffPending.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(5), maxAttempts: 5);
+            var eligiblePending = CreateEmailNotification();
+            eligiblePending.RegisterEmailDeliveryFailure(DateTime.UtcNow.AddMinutes(-5), maxAttempts: 5);
+            unitOfWork.NotificationRepository.InsertOrUpdate(backoffPending);
+            unitOfWork.NotificationRepository.InsertOrUpdate(eligiblePending);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork);
+
+            var backoffClaim = await service.TryClaimEmailDeliveryAsync(backoffPending.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
+            var eligibleClaim = await service.TryClaimEmailDeliveryAsync(eligiblePending.Id, TimeSpan.FromMinutes(2), CancellationToken.None);
+
+            backoffClaim.Failed.Should().BeTrue();
+            eligibleClaim.Succeeded.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task MarkEmailDeliveryAttemptFailedAsync_ShouldIncrementAttemptsAndSchedulePendingRetry()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork, options: new NotifierFallbackOptions
+            {
+                MaxAttempts = 5,
+                RetryBaseDelaySeconds = 60,
+                RetryMaxDelaySeconds = 3600
+            });
+
+            var before = DateTime.UtcNow;
+            var result = await service.MarkEmailDeliveryAttemptFailedAsync(notification.Id, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            var stored = await service.GetAsync(notification.Id, CancellationToken.None);
+            stored.Data.EmailAttempts.Should().Be(1);
+            stored.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Pending);
+            stored.Data.EmailLockedUntil.Should().BeCloseTo(before.AddSeconds(60), TimeSpan.FromSeconds(5));
+        }
+
+        [Fact]
+        public async Task MarkEmailDeliveryAttemptFailedAsync_WhenMaxAttemptsReached_ShouldMarkFailed()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+
+            var service = CreateService(unitOfWork, options: new NotifierFallbackOptions
+            {
+                MaxAttempts = 2,
+                RetryBaseDelaySeconds = 1,
+                RetryMaxDelaySeconds = 60
+            });
+
+            var first = await service.MarkEmailDeliveryAttemptFailedAsync(notification.Id, CancellationToken.None);
+            first.Succeeded.Should().BeTrue();
+            var afterFirst = await service.GetAsync(notification.Id, CancellationToken.None);
+            afterFirst.Data.EmailAttempts.Should().Be(1);
+            afterFirst.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Pending);
+
+            var second = await service.MarkEmailDeliveryAttemptFailedAsync(notification.Id, CancellationToken.None);
+            second.Succeeded.Should().BeTrue();
+            var afterSecond = await service.GetAsync(notification.Id, CancellationToken.None);
+            afterSecond.Data.EmailAttempts.Should().Be(2);
+            afterSecond.Data.EmailStatus.Should().Be(NotificationChannelDeliveryStatus.Failed);
+            afterSecond.Data.EmailLockedUntil.Should().BeNull();
+        }
+
+        private static NotificationService CreateService(
+            IUnitOfWork unitOfWork,
+            Channel<NotificationRequest>? channel = null,
+            NotifierFallbackOptions? options = null)
+            => new(
+                unitOfWork,
+                channel ?? Channel.CreateUnbounded<NotificationRequest>(),
+                NullLogger<NotificationService>.Instance,
+                Options.Create(options ?? new NotifierFallbackOptions()));
+
+        private Notification CreateEmailNotification()
+            => new(user1, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
     }
 }

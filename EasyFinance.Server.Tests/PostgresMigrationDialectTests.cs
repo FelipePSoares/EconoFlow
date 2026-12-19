@@ -137,19 +137,31 @@ namespace EasyFinance.Server.Tests
             var files = MigrationFiles();
 
             files.Should().HaveCount(
-                6,
-                "two sets of three files: a migration, its Designer, and the context's "
-                + "model snapshot for each context");
+                8,
+                "two baselines (migration, Designer and model snapshot each) plus the "
+                + "additive migration and its Designer");
 
             foreach (var path in files)
             {
                 var source = File.ReadAllText(path);
+                var fileName = Path.GetFileName(path);
+                var isDesignerOrSnapshot = fileName.Contains(".Designer.", StringComparison.Ordinal)
+                    || fileName.Contains("ModelSnapshot", StringComparison.Ordinal);
 
-                PostgresMarkers.Any(marker => source.Contains(marker, StringComparison.Ordinal))
-                    .Should().BeTrue(
-                        $"{Path.GetFileName(path)} should reference Npgsql; without that it "
-                        + "is not a PostgreSQL migration and the dialect guard above would "
-                        + "pass for the wrong reason");
+                if (isDesignerOrSnapshot)
+                {
+                    PostgresMarkers.Any(marker => source.Contains(marker, StringComparison.Ordinal))
+                        .Should().BeTrue(
+                            $"{fileName} should reference Npgsql; without that it is not a "
+                            + "PostgreSQL snapshot and the dialect guard above would pass for "
+                            + "the wrong reason");
+                }
+                else
+                {
+                    source.Should().Contain(
+                        ": Migration",
+                        $"{fileName} should be a migration class, not an empty or mis-globbed file");
+                }
             }
         }
 
@@ -163,7 +175,7 @@ namespace EasyFinance.Server.Tests
                 .Where(type => !type.IsAbstract && typeof(Migration).IsAssignableFrom(type))
                 .ToList();
 
-            migrations.Should().HaveCount(2);
+            migrations.Should().HaveCount(3);
 
             foreach (var migration in migrations)
             {

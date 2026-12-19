@@ -20,6 +20,9 @@ namespace EasyFinance.Persistence.Mapping.Account
                 .IsRequired()
                 .HasDefaultValue(NotificationChannelDeliveryStatus.Pending);
             builder.Property(p => p.EmailLockedUntil);
+            builder.Property(p => p.EmailAttempts)
+                .IsRequired()
+                .HasDefaultValue(0);
 
             builder.Property(p => p.CodeMessage)
                 .HasMaxLength(100)

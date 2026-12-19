@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
 using EasyFinance.Application.Contracts.Persistence;
 using EasyFinance.Application.DTOs.Account;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
@@ -14,17 +16,20 @@ using EasyFinance.Infrastructure;
 using FpsSoftware.Chassis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace EasyFinance.Application.Features.NotificationService
 {
     public class NotificationService(
         IUnitOfWork unitOfWork,
         Channel<NotificationRequest> channel,
-        ILogger<NotificationService> logger) : INotificationService
+        ILogger<NotificationService> logger,
+        IOptions<NotifierFallbackOptions> fallbackOptions) : INotificationService
     {
         private readonly IUnitOfWork unitOfWork = unitOfWork;
         private readonly Channel<NotificationRequest> channel = channel;
         private readonly ILogger<NotificationService> logger = logger;
+        private readonly NotifierFallbackOptions fallbackOptions = fallbackOptions.Value;
 
         public async Task<AppResponse<NotificationResponseDTO>> CreateNotificationAsync(NotificationRequestDTO notification)
         {
@@ -160,6 +165,7 @@ namespace EasyFinance.Application.Features.NotificationService
         {
             var utcNow = SystemClock.UtcNowDateTime;
             var lockUntil = utcNow.Add(leaseDuration);
+            var eligible = EmailDeliveryEligible(utcNow);
             int affectedRows;
             try
             {
@@ -167,10 +173,7 @@ namespace EasyFinance.Application.Features.NotificationService
                     .Trackable()
                     .IgnoreQueryFilters()
                     .Where(n => n.Id == notificationId)
-                    .Where(n =>
-                        n.EmailStatus == NotificationChannelDeliveryStatus.Pending
-                        || (n.EmailStatus == NotificationChannelDeliveryStatus.Processing
-                            && (!n.EmailLockedUntil.HasValue || n.EmailLockedUntil.Value <= utcNow)))
+                    .Where(eligible)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(n => n.EmailStatus, NotificationChannelDeliveryStatus.Processing)
                         .SetProperty(n => n.EmailLockedUntil, lockUntil), stoppingToken);
@@ -186,11 +189,7 @@ namespace EasyFinance.Application.Features.NotificationService
                 if (notificationToClaim == null)
                     return AppResponse<Notification>.Error(ValidationMessages.NotificationNotFound);
 
-                var canClaim = notificationToClaim.EmailStatus == NotificationChannelDeliveryStatus.Pending
-                    || (notificationToClaim.EmailStatus == NotificationChannelDeliveryStatus.Processing
-                        && (!notificationToClaim.EmailLockedUntil.HasValue || notificationToClaim.EmailLockedUntil.Value <= utcNow));
-
-                if (!canClaim)
+                if (!eligible.Compile()(notificationToClaim))
                     return AppResponse<Notification>.Error("Notification email is not available for claim.");
 
                 notificationToClaim.SetEmailAsProcessing(lockUntil);
@@ -220,15 +219,12 @@ namespace EasyFinance.Application.Features.NotificationService
 
         public async Task<AppResponse<ICollection<Guid>>> GetEmailDeliveryCandidatesAsync(int batchSize, CancellationToken stoppingToken)
         {
-            var utcNow = SystemClock.UtcNowDateTime;
+            var eligible = EmailDeliveryEligible(SystemClock.UtcNowDateTime);
 
             var notificationIds = await this.unitOfWork.NotificationRepository
                 .NoTrackable()
                 .IgnoreQueryFilters()
-                .Where(n =>
-                    n.EmailStatus == NotificationChannelDeliveryStatus.Pending
-                    || (n.EmailStatus == NotificationChannelDeliveryStatus.Processing
-                        && (!n.EmailLockedUntil.HasValue || n.EmailLockedUntil.Value <= utcNow)))
+                .Where(eligible)
                 .OrderBy(n => n.CreatedDate)
                 .Take(batchSize)
                 .Select(n => n.Id)
@@ -237,14 +233,49 @@ namespace EasyFinance.Application.Features.NotificationService
             return AppResponse<ICollection<Guid>>.Success(notificationIds);
         }
 
+        public Task<AppResponse> MarkEmailDeliveryAsQueuedAsync(Guid notificationId, CancellationToken stoppingToken)
+            => UpdateEmailDeliveryStatusAsync(
+                notificationId,
+                notification => notification.MarkEmailAsQueued(
+                    SystemClock.UtcNowDateTime.AddSeconds(Math.Max(1, this.fallbackOptions.QueueTimeoutSeconds))),
+                stoppingToken);
+
         public Task<AppResponse> MarkEmailDeliverySucceededAsync(Guid notificationId, CancellationToken stoppingToken)
             => UpdateEmailDeliveryStatusAsync(notificationId, n => n.MarkEmailAsSent(), stoppingToken);
+
+        public Task<AppResponse> MarkEmailDeliveryAttemptFailedAsync(Guid notificationId, CancellationToken stoppingToken)
+            => UpdateEmailDeliveryStatusAsync(
+                notificationId,
+                notification =>
+                {
+                    var attemptNumber = notification.EmailAttempts + 1;
+                    notification.RegisterEmailDeliveryFailure(
+                        SystemClock.UtcNowDateTime.Add(GetRetryDelay(attemptNumber)),
+                        Math.Max(1, this.fallbackOptions.MaxAttempts));
+                },
+                stoppingToken);
 
         public Task<AppResponse> MarkEmailDeliveryAsPendingAsync(Guid notificationId, CancellationToken stoppingToken)
             => UpdateEmailDeliveryStatusAsync(notificationId, n => n.MarkEmailAsPending(), stoppingToken);
 
         public Task<AppResponse> MarkEmailDeliveryAsFailedAsync(Guid notificationId, CancellationToken stoppingToken)
             => UpdateEmailDeliveryStatusAsync(notificationId, n => n.MarkEmailAsFailed(), stoppingToken);
+
+        private static Expression<Func<Notification, bool>> EmailDeliveryEligible(DateTime utcNow)
+            => notification =>
+                (notification.EmailStatus == NotificationChannelDeliveryStatus.Pending
+                 || notification.EmailStatus == NotificationChannelDeliveryStatus.Processing
+                 || notification.EmailStatus == NotificationChannelDeliveryStatus.Queued)
+                && (!notification.EmailLockedUntil.HasValue || notification.EmailLockedUntil.Value <= utcNow);
+
+        private TimeSpan GetRetryDelay(int attemptNumber)
+        {
+            var baseDelaySeconds = Math.Max(1, this.fallbackOptions.RetryBaseDelaySeconds);
+            var maxDelaySeconds = Math.Max(baseDelaySeconds, this.fallbackOptions.RetryMaxDelaySeconds);
+            var delaySeconds = baseDelaySeconds * Math.Pow(2, Math.Max(0, attemptNumber - 1));
+
+            return TimeSpan.FromSeconds(Math.Min(delaySeconds, maxDelaySeconds));
+        }
 
         private async Task<AppResponse> UpdateEmailDeliveryStatusAsync(Guid notificationId, Action<Notification> updateStatus, CancellationToken stoppingToken)
         {

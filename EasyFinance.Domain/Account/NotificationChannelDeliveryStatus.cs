@@ -5,6 +5,7 @@ namespace EasyFinance.Domain.Account
         Pending = 0,
         Processing = 1,
         Sent = 2,
-        Failed = 3
+        Failed = 3,
+        Queued = 4
     }
 }

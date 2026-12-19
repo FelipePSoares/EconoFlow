@@ -1,3 +1,5 @@
+using System;
+
 namespace EasyFinance.Application.DTOs.BackgroundService.Email
 {
     /// <summary>
@@ -9,5 +11,6 @@ namespace EasyFinance.Application.DTOs.BackgroundService.Email
         public string BodyHtml { get; } = bodyHtml;
         public string Subject { get; } = subject;
         public string[] To { get; } = to;
+        public Guid? NotificationId { get; init; }
     }
 }

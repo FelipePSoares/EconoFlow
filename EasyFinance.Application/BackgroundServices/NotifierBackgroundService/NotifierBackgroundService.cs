@@ -167,17 +167,23 @@ namespace EasyFinance.Application.BackgroundServices.NotifierBackgroundService
                     return nonEmailResult;
                 }
 
+                // Mark Queued before the request becomes visible to EmailBackgroundService.
+                // Marking after the enqueue would let the SMTP worker write Sent first and
+                // then this write would turn it back into a stale Queued row.
+                var queuedResult = await MarkDeliveryStatusAsync(
+                    () => notificationService.MarkEmailDeliveryAsQueuedAsync(notificationId, stoppingToken),
+                    notificationId,
+                    "queued");
+
+                if (queuedResult.Failed)
+                    return queuedResult;
+
                 var emailCompound = new NotificationChannelFactory(scope.ServiceProvider)
                     .Create(notificationChannels & NotificationChannels.Email);
                 var emailResult = await emailCompound.SendAsync(notification);
 
                 if (emailResult.Succeeded)
-                {
-                    return await MarkDeliveryStatusAsync(
-                        () => notificationService.MarkEmailDeliverySucceededAsync(notificationId, stoppingToken),
-                        notificationId,
-                        "sent");
-                }
+                    return AppResponse.Success();
 
                 if (emailResult.Messages.Any(m => string.Equals(m.Description, "Email template not found", StringComparison.OrdinalIgnoreCase)))
                 {

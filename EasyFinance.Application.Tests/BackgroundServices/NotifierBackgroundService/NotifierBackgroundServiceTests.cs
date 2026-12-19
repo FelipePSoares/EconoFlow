@@ -173,12 +173,16 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             notificationServiceMock
                 .Setup(service => service.MarkEmailDeliveryAsPendingAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(AppResponse.Success());
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
 
             var emailSendStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var emailSendResponse = new TaskCompletionSource<AppResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
             var emailServiceMock = new Mock<IEmailService>();
             emailServiceMock
-                .Setup(service => service.SendEmailAsync(
+                .Setup(service => service.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
                     It.IsAny<Guid>(),
                     It.IsAny<string>(),
                     It.IsAny<EmailTemplates>(),
@@ -210,6 +214,9 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
                 notificationServiceMock.Verify(
                     service => service.MarkEmailDeliverySucceededAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
                     Times.Never);
+                notificationServiceMock.Verify(
+                    service => service.MarkEmailDeliveryAsQueuedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+                    Times.Once);
             }
             finally
             {
@@ -229,10 +236,14 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             notificationServiceMock
                 .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(AppResponse<Notification>.Success(notification));
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
 
             var emailServiceMock = new Mock<IEmailService>();
             emailServiceMock
-                .Setup(service => service.SendEmailAsync(
+                .Setup(service => service.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
                     It.IsAny<Guid>(),
                     It.IsAny<string>(),
                     It.IsAny<EmailTemplates>(),
@@ -257,6 +268,159 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             {
                 await service.StopAsync(CancellationToken.None);
             }
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenEmailIsEnqueued_ShouldMarkQueuedAndNotSent()
+        {
+            var notification = CreateEmailNotification();
+            var queued = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var emailSent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var notificationServiceMock = new Mock<INotificationService>();
+            notificationServiceMock
+                .Setup(service => service.GetEmailDeliveryCandidatesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
+            notificationServiceMock
+                .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(notification.Id, It.IsAny<CancellationToken>()))
+                .Callback(() => queued.TrySetResult(true))
+                .ReturnsAsync(AppResponse.Success());
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliverySucceededAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
+
+            var emailServiceMock = new Mock<IEmailService>();
+            emailServiceMock
+                .Setup(service => service.SendNotificationEmailAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<EmailTemplates>(),
+                    It.IsAny<CultureInfo>(),
+                    It.IsAny<(string token, string replaceWith)[]>()))
+                .Callback(() => emailSent.TrySetResult(true))
+                .ReturnsAsync(AppResponse.Success());
+
+            var channel = Channel.CreateUnbounded<NotificationRequest>();
+            using var serviceProvider = CreateServiceProvider(notificationServiceMock.Object, emailServiceMock.Object);
+            var service = CreateService(channel, serviceProvider);
+
+            await service.StartAsync(CancellationToken.None);
+            try
+            {
+                await channel.Writer.WriteAsync(new NotificationRequest { NotificationId = notification.Id });
+
+                await queued.Task.WaitAsync(Timeout);
+                await emailSent.Task.WaitAsync(Timeout);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+            }
+
+            emailServiceMock.Verify(service => service.SendNotificationEmailAsync(
+                notification.Id,
+                notification.User.Id,
+                notification.User.Email,
+                EmailTemplates.WelcomeMessage,
+                It.IsAny<CultureInfo>(),
+                It.IsAny<(string token, string replaceWith)[]>()), Times.Once);
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliveryAsQueuedAsync(notification.Id, It.IsAny<CancellationToken>()),
+                Times.Once);
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliverySucceededAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliveryAsPendingAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenEmailTemplateIsNotFound_ShouldMarkDeliveryFailed()
+        {
+            var notification = CreateEmailNotification("InexistentTemplate");
+            var failed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var notificationServiceMock = new Mock<INotificationService>();
+            notificationServiceMock
+                .Setup(service => service.GetEmailDeliveryCandidatesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
+            notificationServiceMock
+                .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAsQueuedAsync(notification.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAsFailedAsync(notification.Id, It.IsAny<CancellationToken>()))
+                .Callback(() => failed.TrySetResult(true))
+                .ReturnsAsync(AppResponse.Success());
+
+            var channel = Channel.CreateUnbounded<NotificationRequest>();
+            using var serviceProvider = CreateServiceProvider(notificationServiceMock.Object, new Mock<IEmailService>().Object);
+            var service = CreateService(channel, serviceProvider);
+
+            await service.StartAsync(CancellationToken.None);
+            try
+            {
+                await channel.Writer.WriteAsync(new NotificationRequest { NotificationId = notification.Id });
+
+                await failed.Task.WaitAsync(Timeout);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+            }
+
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliveryAsFailedAsync(notification.Id, It.IsAny<CancellationToken>()),
+                Times.Once);
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliverySucceededAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenNotificationHasNoChannels_ShouldStillMarkDeliverySent()
+        {
+            var notification = CreateNotificationWithNoChannels();
+            var sent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var notificationServiceMock = new Mock<INotificationService>();
+            notificationServiceMock
+                .Setup(service => service.GetEmailDeliveryCandidatesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<ICollection<Guid>>.Success([]));
+            notificationServiceMock
+                .Setup(service => service.TryClaimEmailDeliveryAsync(notification.Id, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse<Notification>.Success(notification));
+            notificationServiceMock
+                .Setup(service => service.MarkEmailDeliverySucceededAsync(notification.Id, It.IsAny<CancellationToken>()))
+                .Callback(() => sent.TrySetResult(true))
+                .ReturnsAsync(AppResponse.Success());
+
+            var channel = Channel.CreateUnbounded<NotificationRequest>();
+            using var serviceProvider = CreateServiceProvider(notificationServiceMock.Object);
+            var service = CreateService(channel, serviceProvider);
+
+            await service.StartAsync(CancellationToken.None);
+            try
+            {
+                await channel.Writer.WriteAsync(new NotificationRequest { NotificationId = notification.Id });
+
+                await sent.Task.WaitAsync(Timeout);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+            }
+
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliverySucceededAsync(notification.Id, It.IsAny<CancellationToken>()),
+                Times.Once);
+            notificationServiceMock.Verify(
+                service => service.MarkEmailDeliveryAsQueuedAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+                Times.Never);
         }
 
         private static NotifierService CreateService(
@@ -296,10 +460,17 @@ namespace EasyFinance.Application.Tests.BackgroundServices.NotifierBackgroundSer
             return services.BuildServiceProvider();
         }
 
-        private static Notification CreateEmailNotification()
+        private static Notification CreateEmailNotification(string codeMessage = "WelcomeMessage")
         {
             var user = new UserBuilder().Build();
             user.SetNotificationChannels(NotificationChannels.Email);
+            return new Notification(user, codeMessage, NotificationType.Information, NotificationCategory.System);
+        }
+
+        private static Notification CreateNotificationWithNoChannels()
+        {
+            var user = new UserBuilder().Build();
+            user.SetNotificationChannels(NotificationChannels.None);
             return new Notification(user, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
         }
 

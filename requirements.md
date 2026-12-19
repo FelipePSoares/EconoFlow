@@ -186,7 +186,7 @@ A **Plan** belongs to a Project and represents a financial goal (emergency reser
 - Action-required notifications trigger a flow (e.g. e-mail confirmation); calling `ActionMade` resolves them.
 
 #### 2.8.1 Delivery Channels
-- Email: Queued via a background service with distributed locking (`EmailLockedUntil`) to prevent duplicate sends. Supported states: `Pending → Processing → Sent / Failed`.
+- Email: Queued via a background service with distributed locking (`EmailLockedUntil`) to prevent duplicate sends. States: `Pending → Processing → Queued → Sent / Failed`. `EmailLockedUntil` is the retry time for `Pending`, the claim lease for `Processing`, and the queue timeout for `Queued`. After the SMTP send, a failure is retried through `Pending` with exponential backoff (`EmailAttempts`, capped by `MaxAttempts`) or becomes `Failed`; stale `Queued` rows (lost queue entry) and expired `Processing` leases are recovered by the fallback poll. Transactional e-mails (confirmation, password reset, invitations, contact) remain best-effort through the in-memory queue and require a persistent outbox if delivery guarantees are needed.
 - Web Push: VAPID-based Web Push. Users register browser subscriptions. The system can broadcast to individual users, a list of users, or all subscribers.
 - Push (native mobile): Delivered via the Push channel abstraction.
 - SMS: Supported as a channel but requires external provider configuration.
@@ -564,8 +564,8 @@ The Smart Setup creates these categories with the given budget allocation percen
 
 | Service                        | Trigger            | Responsibility                                                              |
 |--------------------------------|--------------------|-----------------------------------------------------------------------------|
-| EmailBackgroundService         | Polling interval   | Claims pending email notifications, sends via configured provider, updates status. Uses distributed lease to avoid duplicate sends. |
-| NotifierBackgroundService      | Event-driven       | Routes notifications to the appropriate channel(s) per user preference.    |
+| EmailBackgroundService         | Queue consumer     | Consumes queued e-mails, sends via the configured provider, and records the notification delivery outcome (`Sent`, retry through `Pending` with backoff, or `Failed`). |
+| NotifierBackgroundService      | Event-driven       | Routes notifications to the appropriate channel(s) per user preference; claims persisted notifications, marks e-mail-enabled ones `Queued`, and runs the fallback poll for stale rows. |
 | TemporaryAttachmentCleanupService | Scheduled timer | Deletes temporary attachments whose TTL has expired.                        |
 
 ---
@@ -613,7 +613,7 @@ The Smart Setup creates these categories with the given budget allocation percen
 | `AttachmentType`               | `General = 0`, `DeductibleProof = 1`                                        |
 | `NotificationType`             | `None = 0`, `EmailConfirmation = 1`, `Information = 2`                      |
 | `NotificationCategory`         | `None = 0`, `System = 1`, `Finance = 2`, `Security = 3`, `Collaboration = 4`|
-| `NotificationChannelDeliveryStatus` | `Pending = 0`, `Processing = 1`, `Sent = 2`, `Failed = 3`             |
+| `NotificationChannelDeliveryStatus` | `Pending = 0`, `Processing = 1`, `Sent = 2`, `Failed = 3`, `Queued = 4` |
 | `NotificationChannels` (flags) | `None = 0`, `Email = 1`, `Sms = 2`, `Push = 4`, `InApp = 8`, `WebPush = 16`|
 
 ---

@@ -49,6 +49,7 @@ namespace EasyFinance.Domain.Account
         public string Metadata { get; private set; } = default;
         public NotificationChannelDeliveryStatus EmailStatus { get; private set; } = NotificationChannelDeliveryStatus.Pending;
         public DateTime? EmailLockedUntil { get; private set; } = default;
+        public int EmailAttempts { get; private set; } = 0;
 
         public override AppResponse Validate
         {
@@ -107,6 +108,26 @@ namespace EasyFinance.Domain.Account
         {
             EmailStatus = NotificationChannelDeliveryStatus.Processing;
             EmailLockedUntil = lockUntil;
+        }
+
+        public void MarkEmailAsQueued(DateTime queueTimeoutAt)
+        {
+            EmailStatus = NotificationChannelDeliveryStatus.Queued;
+            EmailLockedUntil = queueTimeoutAt;
+        }
+
+        public void RegisterEmailDeliveryFailure(DateTime retryAt, int maxAttempts)
+        {
+            EmailAttempts++;
+
+            if (EmailAttempts >= Math.Max(1, maxAttempts))
+            {
+                MarkEmailAsFailed();
+                return;
+            }
+
+            EmailStatus = NotificationChannelDeliveryStatus.Pending;
+            EmailLockedUntil = retryAt;
         }
 
         public void MarkEmailAsSent()
