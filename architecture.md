@@ -485,6 +485,11 @@ log the SMTP result. Transactional e-mails are best-effort: a process crash afte
 enqueueing loses them, and a persistent outbox would be required for delivery
 guarantees.
 
+Each failed SMTP attempt is logged with the notification id; the subsequent transition
+logs either a retry schedule (attempt number and next retry time) or the permanent
+failure. A notification e-mail that transitions to `Failed` increments
+`econoflow.notification.email.failed`.
+
 ### 6.2 `NotifierBackgroundService`
 
 Runs an event-driven queue consumer and a timer-driven fallback poll
@@ -527,8 +532,9 @@ applies backpressure through `WriteAsync`.
 The server registers the OpenTelemetry SDK and exports `System.Diagnostics.Metrics`
 instruments through the Prometheus exporter. `EconoFlowMetrics` emits queue depth,
 fallback run/failure counts, notification delivery outcomes, email send outcomes,
-process working set, GC heap size and GC collection counts. Runtime instrumentation
-adds the standard .NET runtime metrics as well.
+permanently failed notification e-mails (`econoflow.notification.email.failed`), process
+working set, GC heap size and GC collection counts. Runtime instrumentation adds the
+standard .NET runtime metrics as well.
 
 The scrape endpoint is `/metrics` on the internal metrics port
 (`EconoFlow_METRICS_PORT`, default 8081); it is reachable only inside the cluster and is

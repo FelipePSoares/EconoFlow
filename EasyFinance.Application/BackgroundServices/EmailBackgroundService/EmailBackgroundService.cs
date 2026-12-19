@@ -40,9 +40,9 @@ namespace EasyFinance.Application.BackgroundServices.EmailBackgroundService
                         this.metrics.RecordEmailSendResult(succeeded);
 
                         if (succeeded)
-                            this.logger.LogInformation("Email sent with subject: {Subject}", email.Subject);
+                            this.logger.LogInformation("Email sent with subject: {Subject} for notification {NotificationId}", email.Subject, email.NotificationId);
                         else
-                            this.logger.LogError("Error sending Email with subject: {Subject}. Errors: {Errors}", email.Subject, string.Join(", ", response.Messages.Select(message => message.Description)));
+                            this.logger.LogError("Error sending Email with subject: {Subject} for notification {NotificationId}. Errors: {Errors}", email.Subject, email.NotificationId, string.Join(", ", response.Messages.Select(message => message.Description)));
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
@@ -53,7 +53,7 @@ namespace EasyFinance.Application.BackgroundServices.EmailBackgroundService
                     catch (Exception ex)
                     {
                         this.metrics.RecordEmailSendResult(false);
-                        this.logger.LogError(ex, "Error sending Email with subject: {Subject}", email.Subject);
+                        this.logger.LogError(ex, "Error sending Email with subject: {Subject} for notification {NotificationId}", email.Subject, email.NotificationId);
                         succeeded = false;
                     }
 
@@ -84,6 +84,10 @@ namespace EasyFinance.Application.BackgroundServices.EmailBackgroundService
                         "Failed to record notification {NotificationId} email delivery outcome. Errors: {Errors}",
                         notificationId,
                         string.Join(", ", result.Messages.Select(message => message.Description)));
+                }
+                else if (succeeded)
+                {
+                    this.logger.LogInformation("Notification {NotificationId} email delivery recorded as Sent.", notificationId);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

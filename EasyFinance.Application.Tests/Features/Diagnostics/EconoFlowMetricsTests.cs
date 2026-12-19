@@ -52,6 +52,19 @@ namespace EasyFinance.Application.Tests.Features.Diagnostics
                 && measurement.HasTag("result", "sent"));
         }
 
+        [Fact]
+        public void RecordNotificationEmailFailed_ShouldEmitCounter()
+        {
+            using var metrics = CreateMetrics();
+            using var collector = new MeasurementCollector();
+
+            metrics.RecordNotificationEmailFailed();
+
+            collector.Measurements.Should().Contain(measurement =>
+                measurement.Name == "econoflow.notification.email.failed"
+                && measurement.Value == 1);
+        }
+
         [Theory]
         [InlineData(true, "sent")]
         [InlineData(false, "failed")]

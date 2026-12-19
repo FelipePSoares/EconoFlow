@@ -1,11 +1,14 @@
 using System;
+using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
 using EasyFinance.Application.Contracts.Persistence;
 using EasyFinance.Application.DTOs.Account;
+using EasyFinance.Application.DTOs.BackgroundService.Email;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Common.Tests;
 using EasyFinance.Domain.AccessControl;
@@ -13,8 +16,10 @@ using EasyFinance.Domain.Account;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Moq;
 
 namespace EasyFinance.Application.Tests
 {
@@ -372,17 +377,145 @@ namespace EasyFinance.Application.Tests
             afterSecond.Data.EmailLockedUntil.Should().BeNull();
         }
 
+        [Fact]
+        public async Task MarkEmailDeliveryAttemptFailedAsync_BelowMaxAttempts_ShouldLogRetryScheduledWithAttemptNumber()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+            var notificationId = notification.Id;
+
+            var loggerMock = new Mock<ILogger<NotificationService>>();
+            var service = CreateService(
+                unitOfWork,
+                options: new NotifierFallbackOptions { MaxAttempts = 5, RetryBaseDelaySeconds = 60 },
+                logger: loggerMock.Object);
+
+            var result = await service.MarkEmailDeliveryAttemptFailedAsync(notificationId, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            loggerMock.Verify(
+                logger => logger.Log(
+                    LogLevel.Warning,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((state, _) =>
+                        (state.ToString() ?? string.Empty).Contains(notificationId.ToString())
+                        && (state.ToString() ?? string.Empty).Contains("attempt 1 failed")
+                        && (state.ToString() ?? string.Empty).Contains("retry scheduled")),
+                    It.IsAny<Exception?>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task MarkEmailDeliveryAttemptFailedAsync_AtMaxAttempts_ShouldLogPermanentFailureAndCountIt()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+            var notificationId = notification.Id;
+
+            using var listener = new NotificationEmailFailureListener();
+            var loggerMock = new Mock<ILogger<NotificationService>>();
+            var service = CreateService(
+                unitOfWork,
+                options: new NotifierFallbackOptions
+                {
+                    MaxAttempts = 1,
+                    RetryBaseDelaySeconds = 1,
+                    RetryMaxDelaySeconds = 60
+                },
+                logger: loggerMock.Object);
+
+            var result = await service.MarkEmailDeliveryAttemptFailedAsync(notificationId, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            listener.Total.Should().BeGreaterThanOrEqualTo(1);
+            loggerMock.Verify(
+                logger => logger.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((state, _) =>
+                        (state.ToString() ?? string.Empty).Contains(notificationId.ToString())
+                        && (state.ToString() ?? string.Empty).Contains("permanently failed")
+                        && (state.ToString() ?? string.Empty).Contains("1 failed attempt")),
+                    It.IsAny<Exception?>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task MarkEmailDeliveryAsFailedAsync_ShouldCountTerminalFailure()
+        {
+            PrepareInMemoryDatabase();
+
+            using var scope = serviceProvider.CreateScope();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var notification = CreateEmailNotification();
+            unitOfWork.NotificationRepository.InsertOrUpdate(notification);
+            await unitOfWork.CommitAsync();
+
+            using var listener = new NotificationEmailFailureListener();
+            var service = CreateService(unitOfWork);
+
+            var result = await service.MarkEmailDeliveryAsFailedAsync(notification.Id, CancellationToken.None);
+
+            result.Succeeded.Should().BeTrue();
+            listener.Total.Should().BeGreaterThanOrEqualTo(1);
+        }
+
         private static NotificationService CreateService(
             IUnitOfWork unitOfWork,
             Channel<NotificationRequest>? channel = null,
-            NotifierFallbackOptions? options = null)
+            NotifierFallbackOptions? options = null,
+            ILogger<NotificationService>? logger = null,
+            EconoFlowMetrics? metrics = null)
             => new(
                 unitOfWork,
                 channel ?? Channel.CreateUnbounded<NotificationRequest>(),
-                NullLogger<NotificationService>.Instance,
-                Options.Create(options ?? new NotifierFallbackOptions()));
+                logger ?? NullLogger<NotificationService>.Instance,
+                Options.Create(options ?? new NotifierFallbackOptions()),
+                metrics ?? new EconoFlowMetrics(
+                    Channel.CreateUnbounded<NotificationRequest>(),
+                    Channel.CreateUnbounded<EmailRequest>()));
 
         private Notification CreateEmailNotification()
             => new(user1, "WelcomeMessage", NotificationType.Information, NotificationCategory.System);
+
+        private sealed class NotificationEmailFailureListener : IDisposable
+        {
+            private readonly MeterListener listener;
+            private long total;
+
+            public NotificationEmailFailureListener()
+            {
+                this.listener = new MeterListener
+                {
+                    InstrumentPublished = (instrument, meterListener) =>
+                    {
+                        if (instrument.Meter.Name == EconoFlowMetrics.MeterName
+                            && instrument.Name == "econoflow.notification.email.failed")
+                        {
+                            meterListener.EnableMeasurementEvents(instrument);
+                        }
+                    }
+                };
+                this.listener.SetMeasurementEventCallback<long>((_, value, _, _) =>
+                    Interlocked.Add(ref this.total, value));
+                this.listener.Start();
+            }
+
+            public long Total => Interlocked.Read(ref this.total);
+
+            public void Dispose() => this.listener.Dispose();
+        }
     }
 }

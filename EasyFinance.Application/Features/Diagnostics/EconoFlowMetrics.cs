@@ -21,6 +21,7 @@ namespace EasyFinance.Application.Features.Diagnostics
         private readonly Counter<long> notificationFallbackFailures;
         private readonly Counter<long> notificationDeliveryResults;
         private readonly Counter<long> emailSendResults;
+        private readonly Counter<long> notificationEmailFailures;
 
         public EconoFlowMetrics(
             Channel<NotificationRequest> notificationChannel,
@@ -42,6 +43,9 @@ namespace EasyFinance.Application.Features.Diagnostics
             this.emailSendResults = this.meter.CreateCounter<long>(
                 "econoflow.email.send.results",
                 description: "SMTP email send outcomes.");
+            this.notificationEmailFailures = this.meter.CreateCounter<long>(
+                "econoflow.notification.email.failed",
+                description: "Notification e-mails that permanently failed and will not be retried.");
 
             this.meter.CreateObservableGauge(
                 "econoflow.notification.queue.depth",
@@ -83,6 +87,8 @@ namespace EasyFinance.Application.Features.Diagnostics
             => this.emailSendResults.Add(
                 1,
                 new KeyValuePair<string, object>("result", succeeded ? "sent" : "failed"));
+
+        public void RecordNotificationEmailFailed() => this.notificationEmailFailures.Add(1);
 
         public void Dispose() => this.meter.Dispose();
     }

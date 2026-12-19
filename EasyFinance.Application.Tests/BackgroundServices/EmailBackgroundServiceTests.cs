@@ -359,6 +359,94 @@ namespace EasyFinance.Application.Tests.BackgroundServices
             }
         }
 
+        [Fact]
+        public async Task ExecuteAsync_WhenNotificationEmailFails_ShouldLogTheNotificationId()
+        {
+            var notificationId = Guid.NewGuid();
+            var marked = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.notificationServiceMock
+                .Setup(service => service.MarkEmailDeliveryAttemptFailedAsync(notificationId, It.IsAny<CancellationToken>()))
+                .Callback(() => marked.TrySetResult(true))
+                .ReturnsAsync(AppResponse.Success());
+            this.smtpEmailSenderMock
+                .Setup(sender => sender.SendAsync(It.IsAny<EmailRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Error("SMTP server unavailable"));
+            var loggerMock = new Mock<ILogger<EmailBackgroundService>>();
+            var service = new EmailBackgroundService(
+                this.channel,
+                this.smtpEmailSenderMock.Object,
+                loggerMock.Object,
+                this.metrics,
+                this.serviceProvider);
+
+            await service.StartAsync(CancellationToken.None);
+            try
+            {
+                await this.channel.Writer.WriteAsync(SampleNotificationEmail(notificationId));
+
+                await marked.Task.WaitAsync(Timeout);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+            }
+
+            loggerMock.Verify(
+                logger => logger.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((state, _) =>
+                        (state.ToString() ?? string.Empty).Contains(notificationId.ToString())
+                        && (state.ToString() ?? string.Empty).Contains("Error sending Email")),
+                    It.IsAny<Exception?>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WhenNotificationEmailSucceeds_ShouldLogTheSentOutcome()
+        {
+            var notificationId = Guid.NewGuid();
+            var marked = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.notificationServiceMock
+                .Setup(service => service.MarkEmailDeliverySucceededAsync(notificationId, It.IsAny<CancellationToken>()))
+                .Callback(() => marked.TrySetResult(true))
+                .ReturnsAsync(AppResponse.Success());
+            this.smtpEmailSenderMock
+                .Setup(sender => sender.SendAsync(It.IsAny<EmailRequest>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(AppResponse.Success());
+            var loggerMock = new Mock<ILogger<EmailBackgroundService>>();
+            var service = new EmailBackgroundService(
+                this.channel,
+                this.smtpEmailSenderMock.Object,
+                loggerMock.Object,
+                this.metrics,
+                this.serviceProvider);
+
+            await service.StartAsync(CancellationToken.None);
+            try
+            {
+                await this.channel.Writer.WriteAsync(SampleNotificationEmail(notificationId));
+
+                await marked.Task.WaitAsync(Timeout);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+            }
+
+            loggerMock.Verify(
+                logger => logger.Log(
+                    LogLevel.Information,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((state, _) =>
+                        (state.ToString() ?? string.Empty).Contains(notificationId.ToString())
+                        && (state.ToString() ?? string.Empty).Contains("recorded as Sent")),
+                    It.IsAny<Exception?>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
         private async Task<EmailBackgroundService> StartServiceAsync()
         {
             var service = new EmailBackgroundService(

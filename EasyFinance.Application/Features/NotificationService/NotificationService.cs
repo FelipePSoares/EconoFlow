@@ -9,6 +9,7 @@ using EasyFinance.Application.BackgroundServices.NotifierBackgroundService;
 using EasyFinance.Application.Contracts.Persistence;
 using EasyFinance.Application.DTOs.Account;
 using EasyFinance.Application.DTOs.BackgroundService.Notification;
+using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Mappers;
 using EasyFinance.Domain.Account;
 using EasyFinance.Domain.Shared;
@@ -24,12 +25,14 @@ namespace EasyFinance.Application.Features.NotificationService
         IUnitOfWork unitOfWork,
         Channel<NotificationRequest> channel,
         ILogger<NotificationService> logger,
-        IOptions<NotifierFallbackOptions> fallbackOptions) : INotificationService
+        IOptions<NotifierFallbackOptions> fallbackOptions,
+        EconoFlowMetrics metrics) : INotificationService
     {
         private readonly IUnitOfWork unitOfWork = unitOfWork;
         private readonly Channel<NotificationRequest> channel = channel;
         private readonly ILogger<NotificationService> logger = logger;
         private readonly NotifierFallbackOptions fallbackOptions = fallbackOptions.Value;
+        private readonly EconoFlowMetrics metrics = metrics;
 
         public async Task<AppResponse<NotificationResponseDTO>> CreateNotificationAsync(NotificationRequestDTO notification)
         {
@@ -243,17 +246,46 @@ namespace EasyFinance.Application.Features.NotificationService
         public Task<AppResponse> MarkEmailDeliverySucceededAsync(Guid notificationId, CancellationToken stoppingToken)
             => UpdateEmailDeliveryStatusAsync(notificationId, n => n.MarkEmailAsSent(), stoppingToken);
 
-        public Task<AppResponse> MarkEmailDeliveryAttemptFailedAsync(Guid notificationId, CancellationToken stoppingToken)
-            => UpdateEmailDeliveryStatusAsync(
+        public async Task<AppResponse> MarkEmailDeliveryAttemptFailedAsync(Guid notificationId, CancellationToken stoppingToken)
+        {
+            var attemptNumber = 0;
+            var retryAt = default(DateTime);
+            var permanentlyFailed = false;
+
+            var result = await UpdateEmailDeliveryStatusAsync(
                 notificationId,
                 notification =>
                 {
-                    var attemptNumber = notification.EmailAttempts + 1;
+                    attemptNumber = notification.EmailAttempts + 1;
+                    retryAt = SystemClock.UtcNowDateTime.Add(GetRetryDelay(attemptNumber));
                     notification.RegisterEmailDeliveryFailure(
-                        SystemClock.UtcNowDateTime.Add(GetRetryDelay(attemptNumber)),
+                        retryAt,
                         Math.Max(1, this.fallbackOptions.MaxAttempts));
+                    permanentlyFailed = notification.EmailStatus == NotificationChannelDeliveryStatus.Failed;
                 },
                 stoppingToken);
+
+            if (result.Succeeded)
+            {
+                if (permanentlyFailed)
+                {
+                    this.logger.LogError(
+                        "Notification {NotificationId} email delivery permanently failed after {AttemptNumber} failed attempt(s).",
+                        notificationId,
+                        attemptNumber);
+                }
+                else
+                {
+                    this.logger.LogWarning(
+                        "Notification {NotificationId} email delivery attempt {AttemptNumber} failed; retry scheduled at {RetryAt}.",
+                        notificationId,
+                        attemptNumber,
+                        retryAt);
+                }
+            }
+
+            return result;
+        }
 
         public Task<AppResponse> MarkEmailDeliveryAsPendingAsync(Guid notificationId, CancellationToken stoppingToken)
             => UpdateEmailDeliveryStatusAsync(notificationId, n => n.MarkEmailAsPending(), stoppingToken);
@@ -288,6 +320,7 @@ namespace EasyFinance.Application.Features.NotificationService
             if (notification == null)
                 return AppResponse.Error(ValidationMessages.NotificationNotFound);
 
+            var wasFailed = notification.EmailStatus == NotificationChannelDeliveryStatus.Failed;
             updateStatus(notification);
 
             var savedNotification = unitOfWork.NotificationRepository.InsertOrUpdate(notification);
@@ -295,6 +328,9 @@ namespace EasyFinance.Application.Features.NotificationService
                 return AppResponse.Error(savedNotification.Messages);
 
             await unitOfWork.CommitAsync();
+
+            if (!wasFailed && notification.EmailStatus == NotificationChannelDeliveryStatus.Failed)
+                this.metrics.RecordNotificationEmailFailed();
 
             return AppResponse.Success();
         }
