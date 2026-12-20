@@ -26,8 +26,10 @@ import { CategoryDto } from '../../category/models/category-dto';
 import { UserProjectDto } from '../../project/models/user-project-dto';
 import { AddExpenseComponent } from '../add-expense/add-expense.component';
 import { AddExpenseItemComponent } from '../add-expense-item/add-expense-item.component';
+import { AddRefundComponent } from '../add-refund/add-refund.component';
 import { ExpenseDto } from '../models/expense-dto';
 import { ExpenseItemDto } from '../models/expense-item-dto';
+import { RefundDto } from '../models/refund-dto';
 
 @Component({
   selector: 'app-list-expenses',
@@ -40,11 +42,13 @@ import { ExpenseItemDto } from '../models/expense-item-dto';
     CurrencyFormatPipe,
     AddExpenseComponent,
     AddExpenseItemComponent,
+    AddRefundComponent,
     SwipeDeleteRowComponent,
     MatCardModule,
     TranslateDirective,
     TranslatePipe
   ],
+  providers: [CurrencyFormatPipe],
   templateUrl: './list-expenses.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './list-expenses.component.css'
@@ -62,6 +66,7 @@ export class ListExpensesComponent implements OnInit {
   private currentDateService = inject(CurrentDateService);
   private dateAdapter = inject(DateAdapter<Date>);
   private destroyRef = inject(DestroyRef);
+  private currencyFormatPipe = inject(CurrencyFormatPipe);
 
   private expandedExpenses: Set<string> = new Set<string>();
 
@@ -82,6 +87,8 @@ export class ListExpensesComponent implements OnInit {
   creatingSubExpenseParentId: string | null = null;
   editingSubExpense: { parentId: string, subExpenseId: string } | null = null;
   movingSubExpense: { parentId: string, subExpenseId: string } | null = null;
+  private creatingRefundParentId: string | null = null;
+  private editingRefund: { expenseId: string, refundId: string } | null = null;
 
   @Input({ required: true })
   projectId!: string;
@@ -239,6 +246,7 @@ export class ListExpensesComponent implements OnInit {
     }
 
     this.cancelSubExpenseForm();
+    this.cancelRefundForm();
     this.movingExpenseId = null;
     this.editingExpenseId = null;
     this.isCreatingExpense = true;
@@ -250,6 +258,7 @@ export class ListExpensesComponent implements OnInit {
     }
 
     this.cancelSubExpenseForm();
+    this.cancelRefundForm();
     this.movingExpenseId = null;
     this.isCreatingExpense = false;
     this.editingExpenseId = expense.id;
@@ -261,6 +270,7 @@ export class ListExpensesComponent implements OnInit {
     }
 
     this.cancelSubExpenseForm();
+    this.cancelRefundForm();
     this.isCreatingExpense = false;
     this.editingExpenseId = null;
     this.movingExpenseId = expense.id;
@@ -291,6 +301,7 @@ export class ListExpensesComponent implements OnInit {
     }
 
     this.movingSubExpense = null;
+    this.cancelRefundForm();
     this.cancelExpenseForm();
     this.creatingSubExpenseParentId = parentExpense.id;
     this.editingSubExpense = null;
@@ -303,6 +314,7 @@ export class ListExpensesComponent implements OnInit {
     }
 
     this.movingSubExpense = null;
+    this.cancelRefundForm();
     this.cancelExpenseForm();
     this.creatingSubExpenseParentId = null;
     this.editingSubExpense = { parentId: parentExpense.id, subExpenseId: subExpense.id };
@@ -315,6 +327,7 @@ export class ListExpensesComponent implements OnInit {
     }
 
     this.cancelExpenseForm();
+    this.cancelRefundForm();
     this.creatingSubExpenseParentId = null;
     this.editingSubExpense = null;
     this.movingSubExpense = { parentId: parentExpense.id, subExpenseId: subExpense.id };
@@ -330,6 +343,88 @@ export class ListExpensesComponent implements OnInit {
   onSubExpenseSaved(): void {
     this.cancelSubExpenseForm();
     this.fillData(this.currentDateService.currentDate);
+  }
+
+  canManageRefunds(): boolean {
+    return this.canCreateExpense();
+  }
+
+  hasRefunds(expense: ExpenseDto): boolean {
+    return (expense.refunds?.length ?? 0) > 0 || expense.getRefunded() > 0;
+  }
+
+  formatCurrency(value: number): string {
+    return this.currencyFormatPipe.transform(value) ?? '';
+  }
+
+  startCreateRefund(expense: ExpenseDto): void {
+    if (!this.canManageRefunds()) {
+      return;
+    }
+
+    this.cancelSubExpenseForm();
+    this.cancelExpenseForm();
+    this.editingRefund = null;
+    this.creatingRefundParentId = expense.id;
+    this.expandedExpenses.add(expense.id);
+  }
+
+  startEditRefund(expense: ExpenseDto, refund: RefundDto): void {
+    if (!this.canManageRefunds()) {
+      return;
+    }
+
+    this.cancelSubExpenseForm();
+    this.cancelExpenseForm();
+    this.creatingRefundParentId = null;
+    this.editingRefund = { expenseId: expense.id, refundId: refund.id };
+    this.expandedExpenses.add(expense.id);
+  }
+
+  cancelRefundForm(): void {
+    this.creatingRefundParentId = null;
+    this.editingRefund = null;
+  }
+
+  onRefundSaved(): void {
+    this.cancelRefundForm();
+    this.fillData(this.currentDateService.currentDate);
+  }
+
+  isCreatingRefund(expense: ExpenseDto): boolean {
+    return this.creatingRefundParentId === expense.id;
+  }
+
+  isEditingRefund(expense: ExpenseDto, refund: RefundDto): boolean {
+    return this.editingRefund?.expenseId === expense.id && this.editingRefund?.refundId === refund.id;
+  }
+
+  swipeDeleteRefund(expense: ExpenseDto, refund: RefundDto): void {
+    const currentExpenses = this.expenses.getValue().map(e => {
+      if (e.id !== expense.id) return e;
+      const updated = Object.assign(new ExpenseDto(), e);
+      updated.refunds = (e.refunds ?? []).filter(r => r.id !== refund.id);
+      updated.refundedAmount = updated.refunds.reduce((sum, current) => sum + Number(current.amount || 0), 0);
+      updated.netAmount = updated.amount - updated.refundedAmount;
+      return updated;
+    });
+    this.expenses.next(currentExpenses);
+
+    this.expenseService.removeRefund(this.projectId, this.categoryId, expense.id, refund.id).subscribe();
+
+    const undoLabel = this.translateService.instant('ButtonUndo');
+    const message = this.translateService.instant('UndoDelete');
+    const ref = this.snackBar.open(message, undoLabel, {
+      duration: 5000,
+      horizontalPosition: 'center',
+      verticalPosition: 'bottom',
+    });
+
+    ref.onAction().subscribe(() => {
+      this.expenseService.restoreRefund(this.projectId, this.categoryId, expense.id, refund.id).subscribe({
+        next: () => this.fillData(this.currentDateService.currentDate)
+      });
+    });
   }
 
   isCreatingSubExpense(expense: ExpenseDto): boolean {
@@ -384,6 +479,7 @@ export class ListExpensesComponent implements OnInit {
   private resetEditionState(): void {
     this.cancelExpenseForm();
     this.cancelSubExpenseForm();
+    this.cancelRefundForm();
   }
 
   private hasModalOutlet(url: string): boolean {

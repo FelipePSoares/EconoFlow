@@ -637,7 +637,7 @@ export class DeductionsComponent implements OnInit {
       description: expense.name || this.translateService.instant('PlaceholderItemWithoutName'),
       categoryId: category.id,
       categoryName: category.name,
-      amount: Number(expense.amount || 0),
+      amount: Number(expense.getNet() || 0),
       hasProof: !!proofAttachment,
       proofDownloadUrl: proofAttachment?.id
         ? this.expenseService.getAttachmentDownloadUrl(this.projectId, category.id, expense.id, proofAttachment.id)

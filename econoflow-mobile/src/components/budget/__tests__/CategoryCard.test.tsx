@@ -47,11 +47,14 @@ const makeCategory = (overrides?: Partial<Category>): Category => ({
       id: 'exp-1',
       name: 'Groceries',
       amount: 50,
+      refundedAmount: 0,
+      netAmount: 50,
       budget: 100,
       date: '2026-01-01',
       isDeductible: false,
       items: [],
       attachments: [],
+      refunds: [],
       temporaryAttachmentIds: [],
     } as unknown as Category['expenses'][0],
   ],
@@ -135,5 +138,25 @@ describe('CategoryCard', () => {
     expect(archivedRow.props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ opacity: 0.55 })]),
     );
+  });
+
+  it('shows the net spend after refunds rather than the gross amount', async () => {
+    const category = makeCategory();
+    category.expenses = [
+      {
+        ...category.expenses[0],
+        amount: 50,
+        refundedAmount: 10,
+        netAmount: 40,
+      },
+    ];
+
+    await act(async () => {
+      render(<CategoryCard category={category} currency="USD" onPress={jest.fn()} />);
+    });
+
+    const amount = screen.getByTestId('category-card-amount');
+    expect(amount).toHaveTextContent(/40/);
+    expect(amount).not.toHaveTextContent(/50/);
   });
 });

@@ -11,6 +11,7 @@ using EasyFinance.Application.Features.ExpenseItemService;
 using EasyFinance.Application.Features.ExpenseService;
 using EasyFinance.Application.Features.IncomeService;
 using EasyFinance.Application.Features.ProjectService;
+using EasyFinance.Application.Features.RefundService;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.Account;
 using EasyFinance.Domain.FinancialProject;
@@ -28,6 +29,7 @@ namespace EasyFinance.Application.Features.UserService
         IExpenseService expenseService,
         IExpenseItemService expenseItemService,
         IIncomeService incomeService,
+        IRefundService refundService,
         IProjectService projectService,
         IUnitOfWork unitOfWork
         ) : IUserService
@@ -37,6 +39,7 @@ namespace EasyFinance.Application.Features.UserService
         private readonly IExpenseService expenseService = expenseService;
         private readonly IExpenseItemService expenseItemService = expenseItemService;
         private readonly IIncomeService incomeService = incomeService;
+        private readonly IRefundService refundService = refundService;
         private readonly IProjectService projectService = projectService;
         private readonly IUnitOfWork unitOfWork = unitOfWork;
 
@@ -112,7 +115,8 @@ namespace EasyFinance.Application.Features.UserService
             {
                 this.expenseService.RemoveLinkAsync(user),
                 this.expenseItemService.RemoveLinkAsync(user),
-                this.incomeService.RemoveLinkAsync(user)
+                this.incomeService.RemoveLinkAsync(user),
+                this.refundService.RemoveLinkAsync(user)
             };
             await Task.WhenAll(tasks);
 

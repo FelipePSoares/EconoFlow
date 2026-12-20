@@ -298,6 +298,51 @@ namespace EasyFinance.Server.Tests.Controllers
             summary.TotalRemaining.ShouldBe(700m);
         }
 
+        [Fact]
+        public async Task Get_ExpensesWithRefunds_ShouldUseNetForSpendOverspendAndRemaining()
+        {
+            // Arrange: a 100 expense with 40 refunded has a net spend of 60. Its budget is 50,
+            // so only the net amount is compared with the budget and counted in the totals.
+            this.SetupServices(
+                categories: [Category("Housing", Expense(3, amount: 100m, budget: 50, refunded: 40m))],
+                incomes: []);
+
+            // Act
+            var summary = await this.GetYearSummaryAsync();
+
+            // Assert
+            summary.TotalBudget.ShouldBe(500m);
+            summary.TotalOverspend.ShouldBe(10m);
+            summary.TotalSpend.ShouldBe(50m);
+            summary.TotalRemaining.ShouldBe(440m);
+            summary.TotalEarned.ShouldBe(0m);
+        }
+
+        [Fact]
+        public async Task GetAnnualExpensesByCategory_ShouldUseNetAmount()
+        {
+            // Arrange
+            this.SetupServices(
+                categories:
+                [
+                    Category("Housing", Expense(3, amount: 100m, refunded: 40m)),
+                    Category("Fun", Expense(4, amount: 50m))
+                ],
+                incomes: []);
+
+            // Act
+            var result = await this.controller.GetAnnualExpensesByCategory(this.projectId, this.year);
+
+            // Assert
+            var objectResult = result.ShouldBeAssignableTo<ObjectResult>();
+            objectResult.StatusCode.ShouldBe(StatusCodes.Status200OK);
+            using var document = JsonDocument.Parse(JsonSerializer.Serialize(objectResult.Value));
+            var amounts = document.RootElement.EnumerateArray()
+                .ToDictionary(element => element.GetProperty("Name").GetString()!, element => element.GetProperty("Amount").GetDecimal());
+            amounts["Housing"].ShouldBe(60m);
+            amounts["Fun"].ShouldBe(50m);
+        }
+
         private void SetupServices(ICollection<CategoryResponseDTO> categories, ICollection<IncomeResponseDTO> incomes)
         {
             this.categoryService
@@ -339,13 +384,15 @@ namespace EasyFinance.Server.Tests.Controllers
                 Expenses = expenses.ToList()
             };
 
-        private ExpenseResponseDTO Expense(int month, decimal amount, int budget = 0) =>
+        private ExpenseResponseDTO Expense(int month, decimal amount, int budget = 0, decimal refunded = 0) =>
             new()
             {
                 Id = Guid.NewGuid(),
                 Name = $"Expense {month}",
                 Date = new DateOnly(this.year, month, 10),
                 Amount = amount,
+                RefundedAmount = refunded,
+                NetAmount = amount - refunded,
                 Budget = budget,
                 Items = []
             };

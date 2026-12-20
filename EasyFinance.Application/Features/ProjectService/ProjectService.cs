@@ -248,7 +248,8 @@ namespace EasyFinance.Application.Features.ProjectService
                 .Where(project => project.Id == projectId)
                 .SelectMany(project => project.Categories.SelectMany(category => category.Expenses
                     .Where(expense => expense.Date >= from && expense.Date < to && !expense.IsDeleted)))
-                .Include(expense => expense.Items)
+                .Include(expense => expense.Items.Where(item => !item.IsDeleted))
+                .Include(expense => expense.Refunds.Where(refund => !refund.IsDeleted))
                 .ToListAsync();
 
             var latestTransactions = await this.GetLatestTransactionsInternalAsync(projectId, numberOfTransactions, from, to);
@@ -256,7 +257,7 @@ namespace EasyFinance.Application.Features.ProjectService
             var response = new ProjectOverviewSummaryResponseDTO
             {
                 TotalIncome = totalIncome ?? 0m,
-                TotalExpense = expenses.Sum(expense => expense.Amount),
+                TotalExpense = expenses.Sum(expense => expense.NetAmount),
                 LatestTransactions = latestTransactions
             };
 
@@ -286,58 +287,77 @@ namespace EasyFinance.Application.Features.ProjectService
                     }))
                 .ToListAsync();
 
-            var expenses = await this.unitOfWork.ProjectRepository
+            var categories = await this.unitOfWork.ProjectRepository
                 .NoTrackable()
                 .IgnoreQueryFilters()
                 .Where(project => project.Id == projectId)
-                .SelectMany(project => project.Categories.SelectMany(category => category.Expenses
-                    .Where(expense => expense.Amount > 0
-                        && !expense.IsDeleted
-                        && expense.Items.Count == 0
-                        && (!from.HasValue || expense.Date >= from.Value)
-                        && (!to.HasValue || expense.Date < to.Value))
-                    .OrderByDescending(expense => expense.Date)
-                    .Take(numberOfTransactions)
-                    .Select(expense => new TransactionResponseDTO
-                    {
-                        Id = expense.Id,
-                        Name = expense.Name,
-                        Date = expense.Date,
-                        Amount = expense.Amount,
-                        Type = TransactionType.Expense,
-                        CategoryName = category.Name,
-                        ParentExpenseName = null
-                    })))
+                .SelectMany(project => project.Categories)
+                .Include(category => category.Expenses.Where(expense => !expense.IsDeleted))
+                    .ThenInclude(expense => expense.Items.Where(item => !item.IsDeleted))
+                .Include(category => category.Expenses.Where(expense => !expense.IsDeleted))
+                    .ThenInclude(expense => expense.Refunds)
                 .ToListAsync();
 
-            var expenseItems = await this.unitOfWork.ProjectRepository
-                .NoTrackable()
-                .IgnoreQueryFilters()
-                .Where(project => project.Id == projectId)
-                .SelectMany(project => project.Categories.SelectMany(category => category.Expenses
-                    .Where(expense => !expense.IsDeleted && expense.Items.Count > 0)
-                    .OrderByDescending(expense => expense.Date)
-                    .Take(numberOfTransactions)
-                    .SelectMany(expense => expense.Items
-                        .Where(item => !item.IsDeleted
-                            && item.Amount > 0
-                            && (!from.HasValue || item.Date >= from.Value)
-                            && (!to.HasValue || item.Date < to.Value))
-                        .Select(item => new TransactionResponseDTO
+            bool InRange(DateOnly date) => (!from.HasValue || date >= from.Value) && (!to.HasValue || date < to.Value);
+
+            var expenses = new List<TransactionResponseDTO>();
+            foreach (var category in categories)
+            {
+                foreach (var expense in category.Expenses)
+                {
+                    if (expense.Items.Count == 0)
+                    {
+                        if (!InRange(expense.Date) || expense.NetAmount <= 0)
+                            continue;
+
+                        expenses.Add(new TransactionResponseDTO
                         {
-                            Id = item.Id,
-                            Name = item.Name,
-                            Date = item.Date,
-                            Amount = item.Amount,
+                            Id = expense.Id,
+                            Name = expense.Name,
+                            Date = expense.Date,
+                            Amount = expense.NetAmount,
                             Type = TransactionType.Expense,
                             CategoryName = category.Name,
-                            ParentExpenseName = expense.Name
-                        }))))
-                .ToListAsync();
+                            ParentExpenseName = null
+                        });
+                    }
+                    else if (expense.Refunds.Any(r => !r.IsDeleted))
+                    {
+                        if (!InRange(expense.Date) || expense.NetAmount <= 0)
+                            continue;
+
+                        expenses.Add(new TransactionResponseDTO
+                        {
+                            Id = expense.Id,
+                            Name = expense.Name,
+                            Date = expense.Date,
+                            Amount = expense.NetAmount,
+                            Type = TransactionType.Expense,
+                            CategoryName = category.Name,
+                            ParentExpenseName = null
+                        });
+                    }
+                    else
+                    {
+                        foreach (var item in expense.Items.Where(item => item.Amount > 0 && InRange(item.Date)))
+                        {
+                            expenses.Add(new TransactionResponseDTO
+                            {
+                                Id = item.Id,
+                                Name = item.Name,
+                                Date = item.Date,
+                                Amount = item.Amount,
+                                Type = TransactionType.Expense,
+                                CategoryName = category.Name,
+                                ParentExpenseName = expense.Name
+                            });
+                        }
+                    }
+                }
+            }
 
             var result = incomes
                 .Concat(expenses)
-                .Concat(expenseItems)
                 .OrderByDescending(transaction => transaction.Date)
                 .Take(numberOfTransactions)
                 .ToList();

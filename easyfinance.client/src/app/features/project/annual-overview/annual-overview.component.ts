@@ -15,6 +15,7 @@ import { UserProjectDto } from '../models/user-project-dto';
 import { ProjectDto } from '../models/project-dto';
 import { IncomeService } from '../../../core/services/income.service';
 import { CategoryService } from '../../../core/services/category.service';
+import { Expense } from '../../../core/models/expense';
 import { ProjectOverviewRefreshService } from '../../../core/services/project-overview-refresh.service';
 import { ReturnButtonComponent } from '../../../core/components/return-button/return-button.component';
 import { CurrentDateComponent } from '../../../core/components/current-date/current-date.component';
@@ -264,13 +265,14 @@ export class AnnualOverviewComponent implements OnInit, AfterViewInit {
 
         categories.forEach(category => {
           category.expenses?.forEach(expense => {
+            const netAmount = this.getNetAmount(expense);
             const expenseDate = toLocalDate(expense.date);
             if (expenseDate.getFullYear() === year) {
-              expensesByMonth[expenseDate.getMonth()] += Number(expense.amount || 0);
+              expensesByMonth[expenseDate.getMonth()] += netAmount;
             }
 
             if (expense.isDeductible) {
-              totalDeductibleAmount += Number(expense.amount || 0);
+              totalDeductibleAmount += netAmount;
             }
 
             expense.items?.forEach(expenseItem => {
@@ -289,6 +291,10 @@ export class AnnualOverviewComponent implements OnInit, AfterViewInit {
         };
       })
     );
+  }
+
+  private getNetAmount(expense: Expense): number {
+    return Number(expense.netAmount ?? expense.amount ?? 0);
   }
 
   private toChartData(data: AnnualCategorySummary[], colors: string[]): ChartData<'doughnut'> {

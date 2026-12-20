@@ -58,6 +58,16 @@ describe('AnnualOverviewComponent', () => {
             name: 'Deductible Expense',
             date: '2026-02-10',
             amount: 110,
+            refundedAmount: 10,
+            netAmount: 100,
+            refunds: [
+              {
+                id: 'refund-1',
+                name: 'Returned item',
+                date: '2026-02-11',
+                amount: 10
+              }
+            ],
             isDeductible: true,
             items: []
           },
@@ -66,6 +76,9 @@ describe('AnnualOverviewComponent', () => {
             name: 'Parent Expense',
             date: '2026-02-12',
             amount: 90,
+            refundedAmount: 0,
+            netAmount: 90,
+            refunds: [],
             isDeductible: false,
             items: [
               {
@@ -147,9 +160,14 @@ describe('AnnualOverviewComponent', () => {
   it('should calculate and render total deductible amount', () => {
     const deductibleAmount = fixture.nativeElement.querySelector('[data-testid="deductible-total-amount"]');
 
-    expect(component.totalDeductibleAmount).toBe(155);
+    expect(component.totalDeductibleAmount).toBe(145);
     expect(deductibleAmount).not.toBeNull();
-    expect(deductibleAmount.textContent).toContain('155');
+    expect(deductibleAmount.textContent).toContain('145');
+  });
+
+  it('should use the net expense amount in the monthly expense series', () => {
+    // February is index 1: 100 (110 gross - 10 refunded) + 90 for the parent expense.
+    expect(component.monthlyIncomeExpenseChartData.datasets[1].data[1]).toBe(190);
   });
 
   it('should navigate to deductions page', () => {

@@ -62,7 +62,10 @@ namespace EasyFinance.Application.Features.ExpenseItemService
                 .Where(p => p.Id == projectId)
                 .Include(p => p.Categories.Where(c => c.Id == sourceCategoryId || c.Id == targetCategoryId))
                     .ThenInclude(c => c.Expenses.Where(e => e.Id == sourceExpenseId || e.Id == targetExpenseId))
-                        .ThenInclude(e => e.Items.Where(item => item.Id == expenseItemId && !item.IsDeleted))
+                        .ThenInclude(e => e.Items.Where(item => !item.IsDeleted))
+                .Include(p => p.Categories.Where(c => c.Id == sourceCategoryId || c.Id == targetCategoryId))
+                    .ThenInclude(c => c.Expenses.Where(e => e.Id == sourceExpenseId || e.Id == targetExpenseId))
+                        .ThenInclude(e => e.Refunds)
                 .FirstOrDefaultAsync();
 
             if (project == null)
@@ -96,6 +99,12 @@ namespace EasyFinance.Application.Features.ExpenseItemService
 
             var itemAmount = expenseItem.Amount;
 
+            if (sourceExpense.RefundedAmount > sourceExpense.GetAmountAfterRemovingItem(expenseItem))
+                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+
+            if (targetExpense.RefundedAmount > targetExpense.GetAmountAfterAddingItem(expenseItem))
+                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+
             sourceExpense.Items.Remove(expenseItem);
             targetExpense.AddItem(expenseItem);
 
@@ -111,10 +120,21 @@ namespace EasyFinance.Application.Features.ExpenseItemService
             if (expenseItemId == Guid.Empty)
                 return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.InvalidExpenseItemId);
 
-            var expenseItem = unitOfWork.ExpenseItemRepository.Trackable().FirstOrDefault(e => e.Id == expenseItemId);
+            var expense = await unitOfWork.ExpenseRepository
+                .Trackable()
+                .Include(e => e.Items)
+                .Include(e => e.Refunds)
+                .FirstOrDefaultAsync(e => e.Items.Any(item => item.Id == expenseItemId));
 
+            if (expense == null)
+                return AppResponse.Success();
+
+            var expenseItem = expense.Items.FirstOrDefault(item => item.Id == expenseItemId);
             if (expenseItem == null)
                 return AppResponse.Success();
+
+            if (expense.RefundedAmount > expense.GetAmountAfterRemovingItem(expenseItem))
+                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
 
             expenseItem.SetDeleted();
             unitOfWork.ExpenseItemRepository.InsertOrUpdate(expenseItem);
@@ -128,13 +148,22 @@ namespace EasyFinance.Application.Features.ExpenseItemService
             if (expenseItemId == Guid.Empty)
                 return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.InvalidExpenseItemId);
 
-            var expenseItem = unitOfWork.ExpenseItemRepository
+            var expense = await unitOfWork.ExpenseRepository
                 .Trackable()
                 .IgnoreQueryFilters()
-                .FirstOrDefault(e => e.Id == expenseItemId);
+                .Include(e => e.Items)
+                .Include(e => e.Refunds)
+                .FirstOrDefaultAsync(e => e.Items.Any(item => item.Id == expenseItemId));
 
+            if (expense == null)
+                return AppResponse.Success();
+
+            var expenseItem = expense.Items.FirstOrDefault(item => item.Id == expenseItemId);
             if (expenseItem == null)
                 return AppResponse.Success();
+
+            if (expense.RefundedAmount > expense.GetAmountAfterAddingItem(expenseItem))
+                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
 
             expenseItem.SetRestored();
             unitOfWork.ExpenseItemRepository.InsertOrUpdate(expenseItem);
@@ -172,11 +201,12 @@ namespace EasyFinance.Application.Features.ExpenseItemService
                 var expense = await unitOfWork.ExpenseRepository
                     .NoTrackable()
                     .Include(e => e.Items)
+                    .Include(e => e.Refunds)
                     .FirstOrDefaultAsync(e => e.Id == expenseId);
 
                 if (expense == null || expense.Budget == 0) return;
 
-                decimal currentAmount = expense.Amount;
+                decimal currentAmount = expense.NetAmount;
                 decimal previousAmount = currentAmount - addedAmount;
 
                 decimal previousPercentage = previousAmount / (decimal)expense.Budget * 100m;

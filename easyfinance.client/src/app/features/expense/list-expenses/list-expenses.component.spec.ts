@@ -4,7 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Subject, of, EMPTY } from 'rxjs';
 import { CategoryService } from '../../../core/services/category.service';
 import { CurrentDateService } from '../../../core/services/current-date.service';
@@ -13,6 +13,7 @@ import { ExpenseService } from '../../../core/services/expense.service';
 import { ProjectService } from '../../../core/services/project.service';
 import { ExpenseDto } from '../models/expense-dto';
 import { ExpenseItemDto } from '../models/expense-item-dto';
+import { RefundDto } from '../models/refund-dto';
 import { ListExpensesComponent } from './list-expenses.component';
 
 function makeExpense(overrides: Partial<ExpenseDto> = {}): ExpenseDto {
@@ -23,9 +24,21 @@ function makeExpense(overrides: Partial<ExpenseDto> = {}): ExpenseDto {
   dto.amount = overrides.amount ?? 100;
   dto.budget = overrides.budget ?? 200;
   dto.items = overrides.items ?? [];
+  dto.refunds = overrides.refunds ?? [];
+  dto.refundedAmount = overrides.refundedAmount ?? dto.refunds.reduce((sum, refund) => sum + refund.amount, 0);
+  dto.netAmount = overrides.netAmount ?? dto.amount - dto.refundedAmount;
   dto.isDeductible = overrides.isDeductible ?? false;
   dto.attachments = overrides.attachments ?? [];
   dto.temporaryAttachmentIds = overrides.temporaryAttachmentIds ?? [];
+  return dto;
+}
+
+function makeRefund(overrides: Partial<RefundDto> = {}): RefundDto {
+  const dto = new RefundDto();
+  dto.id = overrides.id ?? 'refund-1';
+  dto.name = overrides.name ?? 'Returned item';
+  dto.date = overrides.date ?? new Date('2026-03-02');
+  dto.amount = overrides.amount ?? 30;
   return dto;
 }
 
@@ -49,6 +62,7 @@ describe('ListExpensesComponent', () => {
   let categoryServiceMock: jasmine.SpyObj<CategoryService>;
   let dialogMock: jasmine.SpyObj<MatDialog>;
   let snackBarMock: jasmine.SpyObj<MatSnackBar>;
+  let userProjectSubject: BehaviorSubject<any>;
 
   beforeEach(async () => {
     const routerEvents = new BehaviorSubject(new NavigationEnd(
@@ -74,13 +88,20 @@ describe('ListExpensesComponent', () => {
     } as unknown as Router;
 
     expenseServiceMock = jasmine.createSpyObj<ExpenseService>('ExpenseService', [
-      'get', 'remove', 'restore', 'removeItem', 'restoreItem'
+      'get', 'remove', 'restore', 'removeItem', 'restoreItem', 'removeRefund', 'restoreRefund'
     ]);
     expenseServiceMock.get.and.returnValue(of([]));
     expenseServiceMock.remove.and.returnValue(of(true));
     expenseServiceMock.restore.and.returnValue(of(true));
     expenseServiceMock.removeItem.and.returnValue(of(true));
     expenseServiceMock.restoreItem.and.returnValue(of(true));
+    expenseServiceMock.removeRefund.and.returnValue(of(true));
+    expenseServiceMock.restoreRefund.and.returnValue(of(true));
+
+    userProjectSubject = new BehaviorSubject({
+      role: 'Admin',
+      project: { id: 'project-1', name: 'Project One' }
+    });
 
     categoryServiceMock = jasmine.createSpyObj<CategoryService>('CategoryService', ['getById']);
     categoryServiceMock.getById.and.returnValue(of({ id: 'cat-1', name: 'Food', isArchived: false } as any));
@@ -105,8 +126,8 @@ describe('ListExpensesComponent', () => {
         {
           provide: ProjectService,
           useValue: {
-            selectedUserProject$: of({ role: 'Admin', project: { id: 'project-1', name: 'Project One' } }),
-            getUserProject: () => of({ role: 'Admin', project: { id: 'project-1', name: 'Project One' } }),
+            selectedUserProject$: userProjectSubject.asObservable(),
+            getUserProject: () => of(userProjectSubject.value),
             selectUserProject: jasmine.createSpy('selectUserProject')
           }
         },
@@ -127,6 +148,12 @@ describe('ListExpensesComponent', () => {
         ...provideTranslateService()
       ]
     }).compileComponents();
+
+    const translateService = TestBed.inject(TranslateService);
+    translateService.setTranslation('en', {
+      RefundedSummary: 'Refunded {{refunded}} - Net {{net}}'
+    });
+    translateService.use('en');
 
     fixture = TestBed.createComponent(ListExpensesComponent);
     component = fixture.componentInstance;
@@ -265,6 +292,161 @@ describe('ListExpensesComponent', () => {
         jasmine.any(String),
         jasmine.objectContaining({ horizontalPosition: 'center', verticalPosition: 'bottom' }),
       );
+    });
+  });
+
+  describe('refunds', () => {
+    it('should render a refunded indicator with the refunded and net amounts', () => {
+      const refund = makeRefund({ amount: 30 });
+      const expense = makeExpense({ amount: 100, refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+
+      const indicator = fixture.nativeElement.querySelector('[data-testid="expense-refunded-flag"]');
+      expect(indicator).not.toBeNull();
+      expect(indicator.textContent).toContain('30');
+      expect(indicator.textContent).toContain('70');
+    });
+
+    it('should not render a refunded indicator for expenses without refunds', () => {
+      const expense = makeExpense();
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="expense-refunded-flag"]')).toBeNull();
+    });
+
+    it('should show the refund action to managers', () => {
+      userProjectSubject.next({
+        role: 'Manager',
+        project: { id: 'project-1', name: 'Project One' }
+      });
+      fixture.detectChanges();
+      const expense = makeExpense();
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+
+      expect(component.canManageRefunds()).toBeTrue();
+      expect(fixture.nativeElement.querySelector('[data-testid="add-refund-action"]')).not.toBeNull();
+    });
+
+    it('should not show refund write controls to viewers', () => {
+      userProjectSubject.next({
+        role: 'Viewer',
+        project: { id: 'project-1', name: 'Project One' }
+      });
+      fixture.detectChanges();
+      const refund = makeRefund();
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      expect(component.canManageRefunds()).toBeFalse();
+      expect(fixture.nativeElement.querySelector('[data-testid="add-refund-action"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="add-refund-button"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="edit-refund-button"]')).toBeNull();
+    });
+
+    it('should render the refunds of an expanded expense with name, date and amount', () => {
+      const refund = makeRefund({ name: 'Returned shoes', amount: 30 });
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      const row = fixture.nativeElement.querySelector('[data-testid="expense-refund-row"]');
+      expect(row).not.toBeNull();
+      expect(row.textContent).toContain('Returned shoes');
+      expect(row.textContent).toContain('30');
+    });
+
+    it('should open the inline refund form from the add refund action', () => {
+      const expense = makeExpense();
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+
+      component.startCreateRefund(expense);
+      fixture.detectChanges();
+
+      expect(component.isCreatingRefund(expense)).toBeTrue();
+      expect(component.isExpanded(expense.id)).toBeTrue();
+      expect(fixture.nativeElement.querySelector('app-refund')).not.toBeNull();
+    });
+
+    it('should open the inline refund form for editing', () => {
+      const refund = makeRefund();
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+
+      component.startEditRefund(expense, refund);
+      fixture.detectChanges();
+
+      expect(component.isEditingRefund(expense, refund)).toBeTrue();
+      expect(fixture.nativeElement.querySelector('app-refund')).not.toBeNull();
+    });
+
+    it('should cancel the refund form and refill data after a refund is saved', () => {
+      const expense = makeExpense();
+      (component as any).expenses.next([expense]);
+
+      component.startCreateRefund(expense);
+      expect(component.isCreatingRefund(expense)).toBeTrue();
+
+      component.cancelRefundForm();
+      expect(component.isCreatingRefund(expense)).toBeFalse();
+
+      component.startCreateRefund(expense);
+      component.onRefundSaved();
+
+      expect(component.isCreatingRefund(expense)).toBeFalse();
+      expect(expenseServiceMock.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('should optimistically remove a deleted refund and refresh its totals', () => {
+      const refund = makeRefund();
+      const expense = makeExpense({ amount: 100, refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+
+      component.swipeDeleteRefund(expense, refund);
+
+      const remaining = (component as any).expenses.getValue() as ExpenseDto[];
+      expect(remaining[0].refunds).toEqual([]);
+      expect(remaining[0].refundedAmount).toBe(0);
+      expect(remaining[0].netAmount).toBe(100);
+      expect(remaining[0]).toBeInstanceOf(ExpenseDto);
+      expect(remaining[0].getSpend()).toBe(100);
+    });
+
+    it('should call the removeRefund API and show an undo snackbar', () => {
+      const refund = makeRefund();
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+
+      component.swipeDeleteRefund(expense, refund);
+
+      expect(expenseServiceMock.removeRefund).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1', 'refund-1');
+      expect(snackBarMock.open).toHaveBeenCalledWith(
+        jasmine.any(String),
+        jasmine.any(String),
+        jasmine.objectContaining({ horizontalPosition: 'center', verticalPosition: 'bottom' })
+      );
+    });
+
+    it('should call restoreRefund and refill data when undo is clicked', () => {
+      const actionSubject = new Subject<void>();
+      snackBarMock.open.and.returnValue({ onAction: () => actionSubject.asObservable() } as any);
+
+      const refund = makeRefund();
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+
+      component.swipeDeleteRefund(expense, refund);
+      actionSubject.next();
+
+      expect(expenseServiceMock.restoreRefund).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1', 'refund-1');
+      expect(expenseServiceMock.get).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -440,4 +440,22 @@ Você será redirecionado em 5 segundos...</value>
   <data name="ExpoPushTokenNotOwned" xml:space="preserve">
     <value>O token não pertence a este usuário.</value>
   </data>
+  <data name="RefundNotFound" xml:space="preserve">
+    <value>Reembolso não encontrado.</value>
+  </data>
+  <data name="InvalidRefundId" xml:space="preserve">
+    <value>ID de reembolso inválido.</value>
+  </data>
+  <data name="RefundExceedsExpenseAmount" xml:space="preserve">
+    <value>O valor total reembolsado não pode exceder o valor da despesa.</value>
+  </data>
+  <data name="RefundDateBeforeExpenseDate" xml:space="preserve">
+    <value>A data do reembolso não pode ser anterior à data da despesa.</value>
+  </data>
+  <data name="RefundDateInFuture" xml:space="preserve">
+    <value>A data do reembolso não pode ser futura.</value>
+  </data>
+  <data name="ExpenseAmountCantBeLessThanRefundedAmount" xml:space="preserve">
+    <value>O valor da despesa não pode ser inferior ao valor total reembolsado.</value>
+  </data>
 </root>

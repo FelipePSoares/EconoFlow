@@ -1,0 +1,68 @@
+<div class="container text-center" data-testid="refund-form">
+  <div class="row justify-content-md-center">
+    <form [formGroup]="refundForm" (ngSubmit)="save()">
+      <p class="text-muted mb-2" data-testid="refund-remaining-hint">
+        {{ 'RefundRemainingAmount' | translate }}:
+        <strong class="privacy-sensitive-value">{{ getRemainingRefundable() | currencyFormat: true }}</strong>
+      </p>
+
+      <!-- Name Field -->
+      <mat-form-field appearance="fill" class="w-100">
+        <mat-label>{{ 'FieldRefundName' | translate }}</mat-label>
+        <input matInput id="refund-name" placeholder="{{ 'PlaceholderRefundName' | translate }}" formControlName="name">
+        @if ((name?.invalid && name?.touched) || httpErrors) {
+          @for (error of getFormFieldErrors('name'); track error) {
+            <mat-error>{{ error | translate }}</mat-error>
+          }
+        }
+      </mat-form-field>
+
+      <!-- Date Field with Date Picker -->
+      <mat-form-field appearance="fill" class="w-100">
+        <mat-label>{{ 'FieldDate' | translate }}</mat-label>
+        <input matInput [matDatepicker]="picker" formControlName="date">
+        <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
+        <mat-datepicker #picker></mat-datepicker>
+        @if ((date?.invalid && date?.touched) || httpErrors) {
+          @for (error of getFormFieldErrors('date'); track error) {
+            <mat-error>{{ error | translate }}</mat-error>
+          }
+        }
+      </mat-form-field>
+
+      <!-- Amount Field -->
+      <mat-form-field appearance="fill" class="w-100">
+        <mat-label>{{ 'FieldAmount' | translate }}</mat-label>
+        <input matInput
+          type="text"
+          inputmode="numeric"
+          currencyMask
+          [options]="{ prefix: currencySymbol, allowNegative: false, thousands: thousandSeparator, decimal: decimalSeparator, precision: 2 }"
+          formControlName="amount">
+        @if ((amount?.invalid && amount?.touched) || httpErrors) {
+          @for (error of getFormFieldErrors('amount'); track error) {
+            <mat-error>{{ error | translate }}</mat-error>
+          }
+        }
+      </mat-form-field>
+
+      <!-- General Error Display -->
+      @if (httpErrors && errors['general']) {
+        <div>
+          @for (error of errors['general']; track error) {
+            <p class="mb-3 text-danger text-center">{{ error | translate }}</p>
+          }
+        </div>
+      }
+
+      <div class="d-flex justify-content-end gap-2">
+        <button mat-stroked-button type="button" (click)="cancel()">
+          {{ 'ButtonCancel' | translate }}
+        </button>
+        <button mat-raised-button color="primary" type="submit" [disabled]="refundForm.invalid || isSaving">
+          {{ (isEditing ? 'ButtonSave' : 'ButtonAddRefund') | translate }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

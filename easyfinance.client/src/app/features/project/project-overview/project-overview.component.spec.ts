@@ -153,6 +153,16 @@ describe('ProjectOverviewComponent', () => {
                     name: 'Rent',
                     date: '2026-03-02',
                     amount: 400,
+                    refundedAmount: 100,
+                    netAmount: 300,
+                    refunds: [
+                      {
+                        id: 'refund-1',
+                        name: 'Partial refund',
+                        date: '2026-03-03',
+                        amount: 100
+                      }
+                    ],
                     budget: 500,
                     isDeductible: false,
                     attachments: [],
@@ -193,7 +203,17 @@ describe('ProjectOverviewComponent', () => {
   it('should calculate totals for income and expense', () => {
     expect(component.totalIncome).toBe(1200);
     expect(component.totalSaved).toBe(500);
-    expect(component.totalExpense).toBe(400);
+    expect(component.totalExpense).toBe(300);
+  });
+
+  it('should calculate the monthly budget summary from the net expense amount', () => {
+    expect(component.month).toEqual({ budget: 500, spend: 300, overspend: 0, remaining: 200 });
+  });
+
+  it('should use the net expense amount in the monthly chart series', () => {
+    const expenseSeries = component.yearIncomeExpenseChartData.datasets[1].data;
+    // Month keys are January, February and March; the fixture expense is in March.
+    expect(expenseSeries).toEqual([0, 0, 300]);
   });
 
   it('should navigate to expense overview', () => {

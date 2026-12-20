@@ -40,6 +40,7 @@ import { ProjectTaxYearSettings } from '../../../core/models/project-tax-year-se
 import { computeTaxYearPeriod, hasTaxYearRuleConfigured } from '../../../core/utils/tax-year';
 import { ConfigureTaxYearRuleDialogComponent } from '../../../core/components/configure-tax-year-rule-dialog/configure-tax-year-rule-dialog.component';
 import { PageModalComponent, PageModalDialogData } from '../../../core/components/page-modal/page-modal.component';
+import { CurrencyFormatPipe } from '../../../core/utils/pipes/currency-format.pipe';
 
 @Component({
     selector: 'app-expense',
@@ -55,6 +56,7 @@ import { PageModalComponent, PageModalDialogData } from '../../../core/component
     CurrencyMaskModule,
     MatSelectModule,
     NgClass,
+    CurrencyFormatPipe,
     TranslateDirective,
     TranslatePipe
 ],
@@ -158,7 +160,7 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
       categoryId: new FormControl(this.categoryId ?? '', [Validators.required]),
       name: new FormControl(this.editingExpense?.name ?? '', [Validators.required, Validators.maxLength(100)]),
       date: new FormControl(initialDate, [Validators.required, minDateValidator(getMinAllowedDate(this.currentDateService.currentDate))]),
-      amount: new FormControl(this.editingExpense?.amount ?? 0, [Validators.min(0)]),
+      amount: new FormControl(this.editingExpense?.amount ?? 0, [Validators.min(this.getEditingRefundedAmount())]),
       budget: new FormControl(this.editingExpense?.budget ?? 0, [Validators.pattern('[0-9]*')]),
       isDeductible: new FormControl(this.editingExpense?.isDeductible ?? false),
     });
@@ -266,6 +268,10 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
       && this.selectedTaxYearId !== this.currentExpenseTaxYearId;
   }
 
+  get refundedAmount(): number {
+    return this.getEditingRefundedAmount();
+  }
+
   async save(): Promise<void> {
     if (!this.expenseForm.valid || this.isSaving || this.isProofOperationInProgress) {
       return;
@@ -287,6 +293,11 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
     const isDeductible = !!this.isDeductibleControl?.value;
     const parsedAmount = amount === "" || amount === null ? 0 : amount;
     const parsedBudget = budget === "" || budget === null ? 0 : budget;
+
+    if (this.editingExpense && parsedAmount < this.refundedAmount) {
+      this.amount?.markAsTouched();
+      return;
+    }
 
     this.isSaving = true;
     let savedExpense: ExpenseDto | null = null;
@@ -362,6 +373,9 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
         isDeductible,
         attachments: [],
         items: [],
+        refunds: [],
+        refundedAmount: 0,
+        netAmount: parsedAmount,
         temporaryAttachmentIds: []
       };
 
@@ -528,6 +542,7 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
       });
 
       this.updateDateAndAmountControlState();
+      this.updateAmountValidators();
       this.cdr.detectChanges();
     } catch {
       this.httpErrors = true;
@@ -652,6 +667,24 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
 
     dateControl.enable({ emitEvent: false });
     amountControl.enable({ emitEvent: false });
+  }
+
+  private updateAmountValidators(): void {
+    this.amount?.setValidators([Validators.min(this.refundedAmount)]);
+    this.amount?.updateValueAndValidity({ emitEvent: false });
+  }
+
+  private getEditingRefundedAmount(): number {
+    const expense = this.editingExpense;
+    if (!expense) {
+      return 0;
+    }
+
+    if (expense.refundedAmount !== undefined && expense.refundedAmount !== null) {
+      return Number(expense.refundedAmount);
+    }
+
+    return (expense.refunds ?? []).reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
   }
 
   private getDeductibleProofAttachment(expense: ExpenseDto | null): ExpenseAttachmentDto | null {
@@ -782,9 +815,6 @@ export class AddExpenseComponent implements OnInit, AfterViewInit {
     return this.categoryIdControl?.value ?? this.categoryId ?? null;
   }
 }
-
-
-
 
 
 

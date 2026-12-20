@@ -686,3 +686,97 @@ describe('QuickAddModal — theme colours', () => {
     expect(thumbStyle.shadowColor).toBe(mockTheme.colors.shadow);
   });
 });
+
+describe('QuickAddModal — net spend after refunds (#699)', () => {
+  it('shows net amounts for the selected category and the selected expense', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const useExpensesMock = jest.requireMock('../../../hooks/useExpenses') as any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const useCategoriesMock = jest.requireMock('../../../hooks/useCategories') as any;
+
+    useCategoriesMock.useCategoriesForMonth.mockReturnValue({
+      data: [
+        {
+          id: 'cat-1',
+          name: 'Food',
+          isArchived: false,
+          displayOrder: 0,
+          totalBudget: 200,
+          totalWaste: 0,
+          expenses: [
+            {
+              id: 'exp-1',
+              name: 'Groceries',
+              amount: 50,
+              refundedAmount: 20,
+              netAmount: 30,
+              budget: 100,
+              items: [],
+              refunds: [],
+            },
+            {
+              id: 'exp-2',
+              name: 'Snacks',
+              amount: 20,
+              refundedAmount: 0,
+              netAmount: 20,
+              budget: 100,
+              items: [],
+              refunds: [],
+            },
+          ],
+        },
+      ],
+    });
+    useExpensesMock.useExpensesForMonth.mockReturnValue({
+      data: [
+        {
+          id: 'exp-1',
+          name: 'Groceries',
+          amount: 50,
+          refundedAmount: 20,
+          netAmount: 30,
+          budget: 100,
+          items: [],
+          refunds: [],
+        },
+        {
+          id: 'exp-2',
+          name: 'Snacks',
+          amount: 20,
+          refundedAmount: 0,
+          netAmount: 20,
+          budget: 100,
+          items: [],
+          refunds: [],
+        },
+      ],
+    });
+
+    try {
+      await act(async () => { renderModal(); });
+      await act(async () => { fireEvent.press(screen.getByTestId('quick-add-category-cat-1')); });
+
+      // Category net spend is 30 + 20 = 50 (gross would be 70).
+      expect(screen.getByTestId('quick-add-budget-spent')).toHaveTextContent('€50.00');
+
+      await act(async () => { fireEvent.press(screen.getByTestId('quick-add-expense-exp-1')); });
+      expect(screen.getByTestId('quick-add-budget-spent')).toHaveTextContent('€30.00');
+    } finally {
+      useExpensesMock.useExpensesForMonth.mockReturnValue({ data: [] });
+      useCategoriesMock.useCategoriesForMonth.mockReturnValue({
+        data: [
+          {
+            id: 'cat-1',
+            name: 'Food',
+            isArchived: false,
+            displayOrder: 0,
+            totalBudget: 100,
+            totalWaste: 0,
+            expenses: [],
+          },
+        ],
+      });
+    }
+  });
+});

@@ -254,5 +254,181 @@ namespace EasyFinance.Domain.Tests.Financial
             message.Code.Should().Be("Date");
             message.Description.Should().Be(ValidationMessages.CantAddFutureExpense);
         }
+
+        [Fact]
+        public void RefundedAmount_AndNetAmount_ShouldIgnoreSoftDeletedRefunds()
+        {
+            // Arrange
+            var activeRefund = new RefundBuilder().AddAmount(30).Build();
+            var deletedRefund = new RefundBuilder().AddAmount(20).SetDeleted().Build();
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddRefund(activeRefund)
+                .AddRefund(deletedRefund)
+                .Build();
+
+            // Act / Assert
+            expense.Amount.Should().Be(100);
+            expense.RefundedAmount.Should().Be(30);
+            expense.NetAmount.Should().Be(70);
+        }
+
+        [Fact]
+        public void RefundedAmount_SeveralRefunds_ShouldBeSummed()
+        {
+            // Arrange
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddRefund(new RefundBuilder().AddAmount(20).Build())
+                .AddRefund(new RefundBuilder().AddAmount(30).Build())
+                .Build();
+
+            // Act / Assert
+            expense.RefundedAmount.Should().Be(50);
+            expense.NetAmount.Should().Be(50);
+            expense.Amount.Should().Be(100);
+        }
+
+        [Fact]
+        public void SetRefunds_ShouldReplaceTheCollection()
+        {
+            // Arrange
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddRefund(new RefundBuilder().AddAmount(10).Build())
+                .Build();
+
+            // Act
+            expense.SetRefunds([new RefundBuilder().AddAmount(25).Build()]);
+
+            // Assert
+            expense.Refunds.Should().ContainSingle();
+            expense.RefundedAmount.Should().Be(25);
+            expense.NetAmount.Should().Be(75);
+        }
+
+        [Fact]
+        public void Validate_RefundsExceedAmount_ShouldReturnErrorMessage()
+        {
+            // Arrange
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddRefund(new RefundBuilder().AddAmount(60).Build())
+                .AddRefund(new RefundBuilder().AddAmount(50).Build())
+                .Build();
+
+            // Act
+            var result = expense.Validate;
+
+            // Assert
+            result.Failed.Should().BeTrue();
+            var message = result.Messages.Should().ContainSingle().Subject;
+            message.Code.Should().Be("Amount");
+            message.Description.Should().Be(ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+        }
+
+        [Fact]
+        public void Validate_DeletedRefundExceedingAmount_ShouldNotFail()
+        {
+            // Arrange
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddRefund(new RefundBuilder().AddAmount(120).SetDeleted().Build())
+                .Build();
+
+            // Act
+            var result = expense.Validate;
+
+            // Assert
+            result.Succeeded.Should().BeTrue();
+            expense.RefundedAmount.Should().Be(0);
+            expense.NetAmount.Should().Be(100);
+        }
+
+        [Fact]
+        public void GetAmountAfterAddingItem_WhenExpenseHasNoItems_ShouldUseItemAmount()
+        {
+            // Arrange
+            var expense = new ExpenseBuilder().AddAmount(100).Build();
+            var item = new ExpenseItemBuilder().AddAmount(20).Build();
+
+            // Act / Assert
+            expense.GetAmountAfterAddingItem(item).Should().Be(20);
+        }
+
+        [Fact]
+        public void GetAmountAfterAddingItem_WhenExpenseHasItems_ShouldAddToItemSum()
+        {
+            // Arrange
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddItem(new ExpenseItemBuilder().AddAmount(60).Build())
+                .AddItem(new ExpenseItemBuilder().AddAmount(40).Build())
+                .Build();
+            var item = new ExpenseItemBuilder().AddAmount(25).Build();
+
+            // Act / Assert
+            expense.GetAmountAfterAddingItem(item).Should().Be(125);
+        }
+
+        [Fact]
+        public void GetAmountAfterRemovingItem_WhenOtherItemsRemain_ShouldUseRemainingItems()
+        {
+            // Arrange
+            var removedItem = new ExpenseItemBuilder().AddAmount(40).Build();
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddItem(new ExpenseItemBuilder().AddAmount(60).Build())
+                .AddItem(removedItem)
+                .Build();
+
+            // Act / Assert
+            expense.GetAmountAfterRemovingItem(removedItem).Should().Be(60);
+        }
+
+        [Fact]
+        public void GetAmountAfterRemovingItem_WhenRemovingLastItem_ShouldFallBackToStoredAmount()
+        {
+            // Arrange
+            var item = new ExpenseItemBuilder().AddAmount(60).Build();
+            var expense = new ExpenseBuilder().AddAmount(100).AddItem(item).Build();
+
+            // Act / Assert
+            expense.GetAmountAfterRemovingItem(item).Should().Be(100);
+        }
+
+        [Fact]
+        public void Validate_RefundDateBeforeExpenseDate_ShouldReturnErrorMessage()
+        {
+            // Arrange
+            var expenseDate = new DateOnly(2026, 12, 15);
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddDate(expenseDate)
+                .AddRefund(new RefundBuilder().AddAmount(20).AddDate(expenseDate.AddDays(-1)).Build())
+                .Build();
+
+            // Act
+            var result = expense.Validate;
+
+            // Assert
+            result.Failed.Should().BeTrue();
+            result.Messages.Should().Contain(m => m.Code == "Date" && m.Description == ValidationMessages.RefundDateBeforeExpenseDate);
+        }
+
+        [Fact]
+        public void Validate_DeletedRefundBeforeExpenseDate_ShouldNotFail()
+        {
+            // Arrange
+            var expenseDate = new DateOnly(2026, 12, 15);
+            var expense = new ExpenseBuilder()
+                .AddAmount(100)
+                .AddDate(expenseDate)
+                .AddRefund(new RefundBuilder().AddAmount(20).AddDate(expenseDate.AddDays(-1)).SetDeleted().Build())
+                .Build();
+
+            // Act / Assert
+            expense.Validate.Succeeded.Should().BeTrue();
+        }
     }
 }

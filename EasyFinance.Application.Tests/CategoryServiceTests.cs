@@ -5,11 +5,13 @@ using System.Threading.Tasks;
 using EasyFinance.Application.Contracts.Persistence;
 using EasyFinance.Application.DTOs.Financial;
 using EasyFinance.Application.Features.CategoryService;
+using EasyFinance.Application.Features.RefundService;
 using EasyFinance.Common.Tests;
 using EasyFinance.Common.Tests.Financial;
 using EasyFinance.Common.Tests.FinancialProject;
 using EasyFinance.Domain.Financial;
 using EasyFinance.Domain.FinancialProject;
+using EasyFinance.Domain.Shared;
 using EasyFinance.Infrastructure;
 using FluentAssertions;
 using Microsoft.AspNetCore.JsonPatch;
@@ -392,6 +394,65 @@ namespace EasyFinance.Application.Tests
             // Assert
             result.Succeeded.Should().BeTrue();
             result.Data.Should().NotBeNull();
+        }
+
+        [Fact]
+        public async Task GetAsync_WithDateRange_ShouldPopulateRefundNetFields()
+        {
+            using var scope = this.serviceProvider.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<ICategoryService>();
+            var seeded = await this.SeedExpenseWithRefundAsync(scope.ServiceProvider);
+
+            var result = await service.GetAsync(this.project1.Id, SystemClock.TodayDate.AddDays(-1), SystemClock.TodayDate.AddDays(1));
+
+            result.Succeeded.Should().BeTrue();
+            var expense = result.Data.SelectMany(c => c.Expenses).Single(e => e.Id == seeded.ExpenseId);
+            expense.Amount.Should().Be(100m);
+            expense.RefundedAmount.Should().Be(30m);
+            expense.NetAmount.Should().Be(70m);
+            expense.Refunds.Should().ContainSingle(r => r.Amount == 30m);
+        }
+
+        [Fact]
+        public async Task GetAsync_ByYear_ShouldPopulateRefundNetFields()
+        {
+            using var scope = this.serviceProvider.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<ICategoryService>();
+            var seeded = await this.SeedExpenseWithRefundAsync(scope.ServiceProvider);
+
+            var result = await service.GetAsync(this.project1.Id, SystemClock.TodayDate.Year);
+
+            result.Succeeded.Should().BeTrue();
+            var expense = result.Data.SelectMany(c => c.Expenses).Single(e => e.Id == seeded.ExpenseId);
+            expense.Amount.Should().Be(100m);
+            expense.RefundedAmount.Should().Be(30m);
+            expense.NetAmount.Should().Be(70m);
+            expense.Refunds.Should().ContainSingle(r => r.Amount == 30m);
+        }
+
+        private async Task<(Guid CategoryId, Guid ExpenseId)> SeedExpenseWithRefundAsync(IServiceProvider scopedServices)
+        {
+            var unitOfWork = scopedServices.GetRequiredService<IUnitOfWork>();
+            var refundService = scopedServices.GetRequiredService<IRefundService>();
+            var project = await unitOfWork.ProjectRepository.Trackable()
+                .Include(p => p.Categories)
+                .FirstAsync(p => p.Id == this.project1.Id);
+            var category = new CategoryBuilder().AddName($"Refund Category {Guid.NewGuid():N}").Build();
+            project.AddCategory(category);
+            unitOfWork.CategoryRepository.InsertOrUpdate(category);
+            var expense = new ExpenseBuilder()
+                .AddName("Refunded expense")
+                .AddDate(SystemClock.TodayDate)
+                .AddCreatedBy(this.user1)
+                .AddAmount(100m)
+                .Build();
+            category.AddExpense(expense);
+            unitOfWork.ExpenseRepository.InsertOrUpdate(expense);
+            await unitOfWork.CommitAsync();
+            var refundResponse = await refundService.CreateAsync(this.user1, project.Id, category.Id, expense.Id,
+                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 30m });
+            refundResponse.Succeeded.Should().BeTrue();
+            return (category.Id, expense.Id);
         }
     }
 }

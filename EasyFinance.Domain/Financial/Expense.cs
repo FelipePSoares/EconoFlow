@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.Shared;
 using EasyFinance.Infrastructure;
@@ -12,6 +13,9 @@ namespace EasyFinance.Domain.Financial
         private Expense() { }
 
         public bool IsDeleted { get; private set; }
+        public ICollection<Refund> Refunds { get; private set; } = [];
+        public decimal RefundedAmount => Refunds.Where(r => !r.IsDeleted).Sum(r => r.Amount);
+        public decimal NetAmount => Amount - RefundedAmount;
 
         public void SetDeleted() => IsDeleted = true;
         public void SetRestored() => IsDeleted = false;
@@ -50,11 +54,54 @@ namespace EasyFinance.Domain.Financial
                         nameof(Name),
                         PropertyMaxLengths.GetMaxLength(PropertyType.ExpenseName)));
 
+                if (Amount >= 0 && RefundedAmount > Amount)
+                    response.AddErrorMessage(nameof(Amount), ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+
+                if (Refunds.Any(r => !r.IsDeleted && r.Date < Date))
+                    response.AddErrorMessage(nameof(Date), ValidationMessages.RefundDateBeforeExpenseDate);
+
                 return response;
             }
         }
 
         public void SetBudget(int budget) => Budget = budget;
+
+        public void SetRefunds(ICollection<Refund> refunds)
+        {
+            ArgumentNullException.ThrowIfNull(refunds);
+            Refunds = refunds;
+        }
+
+        public void AddRefund(Refund refund)
+        {
+            ArgumentNullException.ThrowIfNull(refund);
+            Refunds.Add(refund);
+        }
+
+        public decimal GetAmountAfterAddingItem(ExpenseItem item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+
+            return Items
+                .Where(i => !i.IsDeleted && !IsSameItem(i, item))
+                .Sum(i => i.Amount) + item.Amount;
+        }
+
+        public decimal GetAmountAfterRemovingItem(ExpenseItem item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+
+            var remainingItems = Items
+                .Where(i => !i.IsDeleted && !IsSameItem(i, item))
+                .ToList();
+
+            return remainingItems.Count > 0
+                ? remainingItems.Sum(i => i.Amount)
+                : StoredAmount;
+        }
+
+        private static bool IsSameItem(ExpenseItem left, ExpenseItem right)
+            => ReferenceEquals(left, right) || (right.Id != Guid.Empty && left.Id == right.Id);
 
         public AppResponse<Expense> CopyBudgetToNextMonth(User createdBy)
         {

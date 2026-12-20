@@ -17,6 +17,7 @@ namespace EasyFinance.Domain.Shared
             [PropertyType.DeductibleGroupName] = 150,
             [PropertyType.ExpenseName] = 150,
             [PropertyType.ExpenseItemName] = 150,
+            [PropertyType.RefundName] = 150,
             [PropertyType.IncomeName] = 150,
             [PropertyType.ProjectName] = 150
         };

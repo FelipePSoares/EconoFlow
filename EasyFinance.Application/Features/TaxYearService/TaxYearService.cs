@@ -264,6 +264,9 @@ namespace EasyFinance.Application.Features.TaxYearService
                 .NoTrackable()
                 .Where(assignment => assignment.GroupId == groupId)
                 .Include(assignment => assignment.Expense)
+                    .ThenInclude(expense => expense.Refunds)
+                .Include(assignment => assignment.Expense)
+                    .ThenInclude(expense => expense.Items)
                 .Include(assignment => assignment.ExpenseItem)
                 .ToListAsync();
 
@@ -456,6 +459,10 @@ namespace EasyFinance.Application.Features.TaxYearService
                 .Where(g => g.ProjectId == projectId && g.TaxYearId == normalizedTaxYearId)
                 .Include(g => g.GroupExpenses)
                     .ThenInclude(assignment => assignment.Expense)
+                        .ThenInclude(expense => expense.Refunds)
+                .Include(g => g.GroupExpenses)
+                    .ThenInclude(assignment => assignment.Expense)
+                        .ThenInclude(expense => expense.Items)
                 .Include(g => g.GroupExpenses)
                     .ThenInclude(assignment => assignment.ExpenseItem)
                 .OrderBy(g => g.Name)
@@ -467,7 +474,7 @@ namespace EasyFinance.Application.Features.TaxYearService
                     GroupId = group.Id,
                     Name = group.Name,
                     ExpenseCount = group.GroupExpenses.Count,
-                    TotalAmount = group.GroupExpenses.Sum(assignment => assignment.Expense?.Amount ?? assignment.ExpenseItem?.Amount ?? 0m)
+                    TotalAmount = group.GroupExpenses.Sum(assignment => assignment.Expense?.NetAmount ?? assignment.ExpenseItem?.Amount ?? 0m)
                 })
                 .ToList();
 

@@ -39,6 +39,11 @@ namespace EasyFinance.Persistence.Mapping.Financial
             builder.HasMany(p => p.Items)
                 .WithOne()
                 .OnDelete(DeleteBehavior.Cascade);
+
+            builder.HasMany(p => p.Refunds)
+                .WithOne()
+                .HasForeignKey(r => r.ExpenseId)
+                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

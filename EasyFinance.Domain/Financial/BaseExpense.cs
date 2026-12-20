@@ -27,6 +27,7 @@ namespace EasyFinance.Domain.Financial
         }
 
         public override decimal Amount => Items.Count > 0 ? Items.Sum(e => e.Amount) : base.Amount;
+        protected decimal StoredAmount => base.Amount;
         public ICollection<ExpenseItem> Items { get; private set; } = [];
         public bool IsDeductible { get; private set; }
 

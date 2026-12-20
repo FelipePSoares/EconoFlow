@@ -11,6 +11,7 @@ namespace EasyFinance.Domain.Shared
         DeductibleGroupName,
         ExpenseName,
         ExpenseItemName,
+        RefundName,
         IncomeName,
         ProjectName
     }

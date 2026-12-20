@@ -69,6 +69,7 @@ namespace EasyFinance.Persistence.DatabaseContext
             modelBuilder.ApplyConfiguration(new IncomeConfiguration());
             modelBuilder.ApplyConfiguration(new ExpenseConfiguration());
             modelBuilder.ApplyConfiguration(new ExpenseItemConfiguration());
+            modelBuilder.ApplyConfiguration(new RefundConfiguration());
             modelBuilder.ApplyConfiguration(new CategoryConfiguration());
 
             // FinancialProject

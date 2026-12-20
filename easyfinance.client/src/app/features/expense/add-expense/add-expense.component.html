@@ -71,6 +71,13 @@
         }
       </mat-form-field>
 
+      @if (isEditing && refundedAmount > 0) {
+        <p class="text-muted text-start mb-3" data-testid="expense-refunded-info">
+          {{ 'ExpenseRefundedAmount' | translate }}:
+          <strong class="privacy-sensitive-value">{{ refundedAmount | currencyFormat }}</strong>
+        </p>
+      }
+
       <div class="w-100 text-start mb-3">
         <mat-slide-toggle formControlName="isDeductible" data-testid="is-deductible-toggle">
           {{ 'FieldIsDeductible' | translate }}

@@ -54,6 +54,8 @@ namespace EasyFinance.Application.Features.ExpenseService
                         .ThenInclude(item => item.Attachments)
                 .Include(p => p.Expenses.Where(e => e.Date >= from && e.Date < to && !e.IsDeleted))
                     .ThenInclude(e => e.Attachments)
+                .Include(p => p.Expenses.Where(e => e.Date >= from && e.Date < to && !e.IsDeleted))
+                    .ThenInclude(e => e.Refunds)
                 .FirstOrDefaultAsync(p => p.Id == categoryId) ?? throw new KeyNotFoundException(ValidationMessages.CategoryNotFound);
 
             var expenses = category.Expenses;
@@ -70,6 +72,7 @@ namespace EasyFinance.Application.Features.ExpenseService
                 .ThenInclude(e => e.Attachments)
                 .Include(e => e.Attachments)
                 .Include(e => e.CreatedBy)
+                .Include(e => e.Refunds)
                 .FirstOrDefaultAsync(p => p.Id == expenseId) ?? throw new KeyNotFoundException(ValidationMessages.ExpenseNotFound);
 
             return AppResponse<ExpenseResponseDTO>.Success(expense.ToDTO());
@@ -133,6 +136,7 @@ namespace EasyFinance.Application.Features.ExpenseService
             var persistedExpense = await this.unitOfWork.ExpenseRepository.Trackable()
                 .Include(e => e.Items.OrderBy(item => item.Date))
                 .Include(e => e.Attachments)
+                .Include(e => e.Refunds)
                 .FirstOrDefaultAsync(e => e.Id == expense.Id);
 
             return AppResponse<ExpenseResponseDTO>.Success(persistedExpense.ToDTO());
@@ -155,12 +159,13 @@ namespace EasyFinance.Application.Features.ExpenseService
                     .ThenInclude(e => e.Attachments)
                .Include(e => e.Attachments)
                .Include(e => e.CreatedBy)
+               .Include(e => e.Refunds)
                .FirstOrDefaultAsync(p => p.Id == expenseId);
 
             if (existingExpense == null)
                 return AppResponse<ExpenseResponseDTO>.Error(code: nameof(expenseId), description: string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(expenseId)));
 
-            var oldAmount = existingExpense.Amount;
+            var oldNetAmount = existingExpense.NetAmount;
 
             var dto = existingExpense.ToRequestDTO();
 
@@ -177,6 +182,12 @@ namespace EasyFinance.Application.Features.ExpenseService
 
             dto.FromDTO(existingExpense);
 
+            if (existingExpense.RefundedAmount > existingExpense.Amount)
+                return AppResponse<ExpenseResponseDTO>.Error(code: nameof(Expense.Amount), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+
+            if (existingExpense.Refunds.Any(r => !r.IsDeleted && r.Date < existingExpense.Date))
+                return AppResponse<ExpenseResponseDTO>.Error(code: nameof(Expense.Date), description: ValidationMessages.RefundDateBeforeExpenseDate);
+
             foreach (var expenseItem in existingExpense.Items.Where(item => item.Id == default))
             {
                 expenseItem.SetCreatedBy(user);
@@ -187,7 +198,7 @@ namespace EasyFinance.Application.Features.ExpenseService
                 return AppResponse<ExpenseResponseDTO>.Error(savedExpense.Messages);
 
             await unitOfWork.CommitAsync();
-            await CheckBudgetAlertsAsync(projectId, existingExpense, oldAmount);
+            await CheckBudgetAlertsAsync(projectId, existingExpense, oldNetAmount);
 
             if (dto.TemporaryAttachmentIds.Count > 0)
             {
@@ -219,6 +230,7 @@ namespace EasyFinance.Application.Features.ExpenseService
                 .ThenInclude(item => item.Attachments)
                 .Include(e => e.Attachments)
                 .Include(e => e.CreatedBy)
+                .Include(e => e.Refunds)
                 .FirstOrDefaultAsync(p => p.Id == expenseId);
 
             return AppResponse<ExpenseResponseDTO>.Success(refreshedExpense.ToDTO());
@@ -385,7 +397,7 @@ namespace EasyFinance.Application.Features.ExpenseService
                 if (expense.Budget == 0) return;
 
                 decimal previousPercentage = previousAmount / (decimal)expense.Budget * 100m;
-                decimal currentPercentage = expense.Amount / (decimal)expense.Budget * 100m;
+                decimal currentPercentage = expense.NetAmount / (decimal)expense.Budget * 100m;
 
                 bool isOverflow = currentPercentage >= 100m && previousPercentage < 100m;
                 bool isWarning = currentPercentage >= 80m && currentPercentage < 100m && previousPercentage < 80m;

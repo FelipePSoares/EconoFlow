@@ -10,12 +10,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.1.73] - 2026-12-20
+
 ### Added
 
 - **Web:** Settings → Account now shows the running platform version, read from the
   same generated version file that the update check uses.
 - **Platform:** releases now follow an explicit platform version, with a GitHub tag
   and release created when `VERSION` changes.
+- **Expenses (#699):** record one or more full or partial refunds on an expense, each
+  with a reason, date and amount. The original expense amount is preserved, while
+  expense, category, overview, annual-summary and tax-deductible totals use the net
+  amount.
 
 ### Changed
 
@@ -23,6 +29,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   and the commit-SHA tag) but no longer moves production `:latest`; only a platform
   version release does that.
 - **Android:** the release APK is built only when the app version changes.
+- **Expenses (#699):** budget bars, charts, latest transactions and the web/mobile
+  expense lists now reflect refunded and net amounts; an expense can no longer be
+  edited below its already-refunded total.
 
 ## [1.1.72] - 2026-12-19
 

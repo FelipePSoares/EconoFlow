@@ -57,6 +57,12 @@
   border: 1px solid #d7ebc9;
 }
 
+.expense-flag-refund {
+  background-color: #fff4e5;
+  color: #8a4b08;
+  border: 1px solid #ffe0b2;
+}
+
 .expense-item-flags .expense-flag {
   font-size: 0.68rem;
   padding: 3px 8px;
@@ -80,4 +86,10 @@
   background-color: rgba(88, 214, 141, 0.18);
   color: #bff1cf;
   border-color: #4f8762;
+}
+
+:host-context([data-theme='dark']) .expense-flag-refund {
+  background-color: rgba(255, 183, 77, 0.18);
+  color: #ffe0b2;
+  border-color: #8a6a3d;
 }

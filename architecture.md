@@ -129,6 +129,7 @@ Tests derive relative dates (e.g. "today + 2 days") from the same `SystemClock` 
 | `Category` | Financial | Groups Expenses; has `DisplayOrder` and static factory for default categories |
 | `Expense` | Financial | Extends `BaseExpense`; has `Budget`, optional `Items`, `IsDeductible` |
 | `ExpenseItem` | Financial | Sub-record of an Expense; same validation rules |
+| `Refund` | Financial | Child of an Expense; soft-delete; `Expense.RefundedAmount`/`NetAmount` reduce spending and are netted in the expense's period |
 | `Income` | Financial | Project-level (not category-level); no future-dated amounts |
 | `Attachment` | Financial | Lifecycle: Temporary → attached to Expense/ExpenseItem/Income |
 | `Plan` | FinancialProject | Savings goal; balance updated through `PlanEntry` records |

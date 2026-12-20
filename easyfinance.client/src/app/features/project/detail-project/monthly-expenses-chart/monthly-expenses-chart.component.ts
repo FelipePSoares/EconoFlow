@@ -215,11 +215,13 @@ export class MonthlyExpensesChartComponent implements OnInit, OnChanges, AfterVi
 
   private toExpenseEntries(expenses: ExpenseDto[]): { date: Date; amount: number }[] {
     return expenses.flatMap(expense => {
-      if (expense.items?.length) {
+      const hasRefunds = (expense.refunds?.length ?? 0) > 0 || expense.getRefunded() > 0;
+
+      if (expense.items?.length && !hasRefunds) {
         return this.toExpenseItemEntries(expense.items);
       }
 
-      const amount = Number(expense.amount || 0);
+      const amount = Number(expense.getNet() || 0);
       const date = toLocalDate(expense.date);
       if (isNaN(date.getTime()) || amount <= 0) {
         return [];
