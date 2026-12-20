@@ -1,4 +1,8 @@
-import { extractApiErrors, isAttachmentContentRejection } from '../apiErrors';
+import {
+  extractApiErrors,
+  firstApiErrorMessage,
+  isAttachmentContentRejection,
+} from '../apiErrors';
 
 describe('extractApiErrors', () => {
   it('returns empty record for a generic JS Error', () => {
@@ -106,5 +110,44 @@ describe('isAttachmentContentRejection', () => {
     expect(isAttachmentContentRejection(new Error('Network Error'))).toBe(false);
     expect(isAttachmentContentRejection(undefined)).toBe(false);
     expect(isAttachmentContentRejection(null)).toBe(false);
+  });
+});
+
+describe('firstApiErrorMessage', () => {
+  it('returns the first message of the first field error', () => {
+    const error = {
+      response: {
+        data: {
+          errors: {
+            Incomes: ['Cannot leave company mode while there are unpaid invoices.'],
+          },
+        },
+      },
+    };
+
+    expect(firstApiErrorMessage(error)).toBe(
+      'Cannot leave company mode while there are unpaid invoices.',
+    );
+  });
+
+  it('skips empty field lists and returns the first non-empty message', () => {
+    const error = {
+      response: {
+        data: {
+          errors: {
+            Name: [],
+            Amount: ['Amount must be greater than zero.'],
+          },
+        },
+      },
+    };
+
+    expect(firstApiErrorMessage(error)).toBe('Amount must be greater than zero.');
+  });
+
+  it('returns null when the error has no API error messages', () => {
+    expect(firstApiErrorMessage(new Error('Network error'))).toBeNull();
+    expect(firstApiErrorMessage({ response: { data: {} } })).toBeNull();
+    expect(firstApiErrorMessage(undefined)).toBeNull();
   });
 });

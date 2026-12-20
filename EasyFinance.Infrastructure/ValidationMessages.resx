@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -457,5 +457,38 @@ You will be redirect in 5 seconds ...</value>
   </data>
   <data name="ExpenseAmountCantBeLessThanRefundedAmount" xml:space="preserve">
     <value>The expense amount cannot be less than the total refunded amount.</value>
+  </data>
+  <data name="InvoiceDateRequired" xml:space="preserve">
+    <value>The invoice date is required for a company invoice.</value>
+  </data>
+  <data name="InvoiceDateCantBeInFuture" xml:space="preserve">
+    <value>The invoice date cannot be in the future.</value>
+  </data>
+  <data name="InvoiceDateAfterReceivedDate" xml:space="preserve">
+    <value>The invoice date cannot be after the received date.</value>
+  </data>
+  <data name="DueDateBeforeInvoiceDate" xml:space="preserve">
+    <value>The due date cannot be before the invoice date.</value>
+  </data>
+  <data name="UnpaidIncomeCantHaveReceivedDate" xml:space="preserve">
+    <value>An unpaid invoice cannot have a received date.</value>
+  </data>
+  <data name="PersonalProjectCantHaveUnpaidIncomes" xml:space="preserve">
+    <value>A personal project cannot have unpaid invoices. Mark the project as a company first.</value>
+  </data>
+  <data name="UnpaidIncomeNotAvailable" xml:space="preserve">
+    <value>An unpaid company invoice is not available through the income endpoints.</value>
+  </data>
+  <data name="ProjectIsNotCompany" xml:space="preserve">
+    <value>Company invoices are only available for company projects.</value>
+  </data>
+  <data name="PaidInvoiceCantBeEdited" xml:space="preserve">
+    <value>A paid invoice cannot be edited. Reverse the payment first.</value>
+  </data>
+  <data name="PaidInvoiceCantBeDeleted" xml:space="preserve">
+    <value>A paid invoice cannot be deleted. Reverse the payment first.</value>
+  </data>
+  <data name="IncomePaymentAndInvoiceFieldsCantBeChanged" xml:space="preserve">
+    <value>Payment status and invoice details cannot be changed through the income update endpoint.</value>
   </data>
 </root>

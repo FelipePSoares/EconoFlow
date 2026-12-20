@@ -75,6 +75,27 @@ export class ProjectService {
     });
   }
 
+  setCompany(id: string, isCompany: boolean): Observable<Project> {
+    return this.http.put<Project>('/api/projects/' + id + '/company', { isCompany }, {
+      observe: 'body',
+      responseType: 'json'
+    }).pipe(map(project => {
+      const selectedProject = this.selectedProjectSubject.getValue();
+
+      if (selectedProject && selectedProject.project?.id === id) {
+        this.selectUserProject({
+          ...selectedProject,
+          project: {
+            ...selectedProject.project,
+            isCompany: project.isCompany
+          }
+        });
+      }
+
+      return project;
+    }));
+  }
+
   removeProject(id: string): Observable<boolean> {
     return this.http.put('/api/projects/' + id + '/archive', {}, {
       observe: 'response'

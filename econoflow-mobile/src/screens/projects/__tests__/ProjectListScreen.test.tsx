@@ -29,6 +29,13 @@ jest.mock('../../../theme/useAuroraSkin', () => ({
   useAuroraSkin: () => ({ dark: false, ink: '#000', ink2: '#666', hair: '#ccc' }),
 }));
 
+jest.mock('../../../theme/useAppTheme', () => ({
+  useAppTheme: () => ({
+    colors: { primary: '#0f76a8', error: '#e74c3c' },
+    customColors: { income: '#2ecc71', expense: '#e74c3c', success: '#2ecc71' },
+  }),
+}));
+
 jest.mock('../../../components/common/GlassScreen', () => {
   const React = require('react');
   const { View } = require('react-native');
@@ -116,7 +123,7 @@ const MOCK_PROJECT = {
   userEmail: 'test@test.com',
   accepted: true,
   role: 'Admin' as const,
-  project: { id: 'proj-1', name: 'My Project', preferredCurrency: 'EUR', isArchived: false },
+  project: { id: 'proj-1', name: 'My Project', preferredCurrency: 'EUR', isArchived: false, isCompany: false },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -210,5 +217,63 @@ describe('ProjectListScreen', () => {
     await render(<ProjectListScreen navigation={mockNavigation} />);
 
     expect(screen.getByTestId('add-project-in-list')).toBeTruthy();
+  });
+
+  it('shows a company badge on a company project', async () => {
+    getUseProjectsMock().mockReturnValue({
+      data: [{ ...MOCK_PROJECT, project: { ...MOCK_PROJECT.project, isCompany: true } }],
+      isLoading: false,
+      refetch: jest.fn(),
+    });
+
+    await render(<ProjectListScreen navigation={mockNavigation} />);
+
+    expect(screen.getByTestId('project-company-badge-proj-1')).toHaveTextContent(
+      'LabelCompanyProject',
+    );
+  });
+
+  it('does not show a company badge on a personal project', async () => {
+    getUseProjectsMock().mockReturnValue({
+      data: [MOCK_PROJECT],
+      isLoading: false,
+      refetch: jest.fn(),
+    });
+
+    await render(<ProjectListScreen navigation={mockNavigation} />);
+
+    expect(screen.queryByTestId('project-company-badge-proj-1')).toBeNull();
+  });
+
+  it('opens project settings from the small entry for a Manager', async () => {
+    getUseProjectsMock().mockReturnValue({
+      data: [
+        {
+          ...MOCK_PROJECT,
+          role: 'Manager',
+          project: { ...MOCK_PROJECT.project, isCompany: true },
+        },
+      ],
+      isLoading: false,
+      refetch: jest.fn(),
+    });
+
+    await render(<ProjectListScreen navigation={mockNavigation} />);
+    fireEvent.press(screen.getByTestId('project-settings-proj-1'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('ProjectSettings', { projectId: 'proj-1' });
+    expect(mockSetSelectedProject).not.toHaveBeenCalled();
+  });
+
+  it('hides the project settings entry from a Viewer', async () => {
+    getUseProjectsMock().mockReturnValue({
+      data: [{ ...MOCK_PROJECT, role: 'Viewer' }],
+      isLoading: false,
+      refetch: jest.fn(),
+    });
+
+    await render(<ProjectListScreen navigation={mockNavigation} />);
+
+    expect(screen.queryByTestId('project-settings-proj-1')).toBeNull();
   });
 });

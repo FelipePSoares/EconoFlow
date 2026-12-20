@@ -4,14 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { ProjectListScreen } from '../screens/projects/ProjectListScreen';
 import { CreateProjectScreen } from '../screens/projects/CreateProjectScreen';
 import { SmartSetupScreen } from '../screens/projects/SmartSetupScreen';
+import { ProjectSettingsScreen } from '../screens/projects/ProjectSettingsScreen';
 
 export type CreateProjectParams = { fromOnboarding?: boolean };
 export type SmartSetupParams = { projectId: string; fromOnboarding?: boolean };
+export type ProjectSettingsParams = { projectId: string };
 
 export type ProjectStackParamList = {
   ProjectList: undefined;
   CreateProject: CreateProjectParams;
   SmartSetup: SmartSetupParams;
+  ProjectSettings: ProjectSettingsParams;
 };
 
 const Stack = createNativeStackNavigator<ProjectStackParamList>();
@@ -35,6 +38,11 @@ export const ProjectStackNavigator: React.FC = () => {
         name="SmartSetup"
         component={SmartSetupScreen}
         options={{ headerShown: false, title: t('SmartSetupTitle') }}
+      />
+      <Stack.Screen
+        name="ProjectSettings"
+        component={ProjectSettingsScreen}
+        options={{ headerShown: false, title: t('ProjectSettings') }}
       />
     </Stack.Navigator>
   );

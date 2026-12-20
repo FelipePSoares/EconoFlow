@@ -14,12 +14,14 @@ import { Plan } from '../../../core/models/plan';
 import { CurrentDateService } from '../../../core/services/current-date.service';
 import { GlobalService } from '../../../core/services/global.service';
 import { IncomeService } from '../../../core/services/income.service';
+import { CompanyInvoiceService } from '../../../core/services/company-invoice.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { ProjectService } from '../../../core/services/project.service';
 import { PageModalComponent } from '../../../core/components/page-modal/page-modal.component';
 import { SwipeDeleteRowComponent } from '../../../core/components/swipe-delete-row/swipe-delete-row.component';
 import { IncomeDto } from '../models/income-dto';
 import { PlanAllocationDialogComponent } from '../plan-allocation-dialog/plan-allocation-dialog.component';
+import { CompanyInvoicesComponent } from '../company-invoices/company-invoices.component';
 import { ListIncomesComponent } from './list-incomes.component';
 
 function makePlan(overrides: Partial<Plan> = {}): Plan {
@@ -54,6 +56,8 @@ describe('ListIncomesComponent', () => {
   let snackBarMock: jasmine.SpyObj<MatSnackBar>;
   let breakpointState: BehaviorSubject<BreakpointState>;
   let breakpointObserverMock: jasmine.SpyObj<BreakpointObserver>;
+  let companyInvoiceServiceMock: jasmine.SpyObj<CompanyInvoiceService>;
+  let selectedUserProject: BehaviorSubject<any>;
 
   beforeEach(async () => {
     const routerEvents = new BehaviorSubject(new NavigationEnd(
@@ -114,6 +118,14 @@ describe('ListIncomesComponent', () => {
     breakpointObserverMock = jasmine.createSpyObj<BreakpointObserver>('BreakpointObserver', ['observe']);
     breakpointObserverMock.observe.and.returnValue(breakpointState.asObservable());
 
+    companyInvoiceServiceMock = jasmine.createSpyObj<CompanyInvoiceService>('CompanyInvoiceService', ['getAll']);
+    companyInvoiceServiceMock.getAll.and.returnValue(of([]));
+
+    selectedUserProject = new BehaviorSubject<any>({
+      role: 'Admin',
+      project: { id: 'project-1', name: 'Project One', isCompany: false }
+    });
+
     await TestBed.configureTestingModule({
       imports: [
         ListIncomesComponent
@@ -146,15 +158,16 @@ describe('ListIncomesComponent', () => {
           useValue: planServiceMock
         },
         {
+          provide: CompanyInvoiceService,
+          useValue: companyInvoiceServiceMock
+        },
+        {
           provide: ProjectService,
           useValue: {
-            selectedUserProject$: of({
-              role: 'Admin',
-              project: { id: 'project-1', name: 'Project One' }
-            }),
+            selectedUserProject$: selectedUserProject.asObservable(),
             getUserProject: () => of({
               role: 'Admin',
-              project: { id: 'project-1', name: 'Project One' }
+              project: { id: 'project-1', name: 'Project One', isCompany: false }
             }),
             selectUserProject: jasmine.createSpy('selectUserProject')
           }
@@ -497,6 +510,71 @@ describe('ListIncomesComponent', () => {
 
       expect(query('delete-income-button')).toBeNull();
       expect(swipeRows().every(row => row.disabled)).toBeTrue();
+    });
+  });
+
+  describe('company invoices area', () => {
+    function companyProject(role = 'Admin'): any {
+      return {
+        role,
+        project: { id: 'project-1', name: 'Project One', isCompany: true }
+      };
+    }
+
+    it('should not render the company invoice area for personal projects', () => {
+      expect(fixture.nativeElement.querySelector('[data-testid="company-invoices"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('app-company-invoices')).toBeNull();
+    });
+
+    it('should render the company invoice area for company projects', () => {
+      selectedUserProject.next(companyProject());
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('app-company-invoices')).not.toBeNull();
+      expect(companyInvoiceServiceMock.getAll).toHaveBeenCalledWith('project-1');
+    });
+
+    it('should render the company badge next to the project name for company projects', () => {
+      selectedUserProject.next(companyProject());
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-testid="company-project-badge"]')).not.toBeNull();
+    });
+
+    it('should keep the existing monthly paid income list for company projects', () => {
+      selectedUserProject.next(companyProject());
+      fixture.detectChanges();
+
+      expect(incomeServiceMock.get).toHaveBeenCalledWith('project-1', jasmine.any(Date));
+      expect(fixture.nativeElement.querySelector('[data-testid="income-default-mode"]')).not.toBeNull();
+    });
+
+    it('should reload monthly paid incomes for the selected month, never for today, after invoice changes', () => {
+      selectedUserProject.next(companyProject());
+      fixture.detectChanges();
+
+      component.updateDate(new Date('2026-01-15T12:00:00'));
+      incomeServiceMock.get.calls.reset();
+
+      component.onCompanyInvoicesChanged();
+
+      expect(incomeServiceMock.get).toHaveBeenCalledTimes(1);
+      const requestedDate = incomeServiceMock.get.calls.mostRecent().args[1] as Date;
+      expect(requestedDate.getFullYear()).toBe(2026);
+      expect(requestedDate.getMonth()).toBe(0);
+    });
+
+    it('should refresh the monthly list when the company invoice panel reports a change', () => {
+      selectedUserProject.next(companyProject());
+      fixture.detectChanges();
+      const child = fixture.debugElement.query(By.directive(CompanyInvoicesComponent))
+        .componentInstance as CompanyInvoicesComponent;
+      incomeServiceMock.get.calls.reset();
+
+      child.changed.emit();
+      fixture.detectChanges();
+
+      expect(incomeServiceMock.get).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -8,6 +8,9 @@ import { PlanType } from '../../../core/enums/plan-type';
 import { ProjectService } from '../../../core/services/project.service';
 import { CategoryService } from '../../../core/services/category.service';
 import { IncomeService } from '../../../core/services/income.service';
+import { CompanyInvoiceService } from '../../../core/services/company-invoice.service';
+import { ProjectOverviewRefreshService } from '../../../core/services/project-overview-refresh.service';
+import { CompanyInvoiceSummary } from '../../../core/models/company-invoice';
 import { PlanService } from '../../../core/services/plan.service';
 import { GlobalService } from '../../../core/services/global.service';
 import { CurrentDateService } from '../../../core/services/current-date.service';
@@ -20,6 +23,7 @@ describe('ProjectOverviewComponent', () => {
   let component: ProjectOverviewComponent;
   let routerMock: jasmine.SpyObj<Router>;
   let projectServiceMock: jasmine.SpyObj<ProjectService>;
+  let companyInvoiceServiceMock: jasmine.SpyObj<CompanyInvoiceService>;
 
   beforeEach(async () => {
     routerMock = jasmine.createSpyObj<Router>('Router', ['navigate']);
@@ -41,6 +45,16 @@ describe('ProjectOverviewComponent', () => {
       totalOverspend: 50,
       totalRemaining: 950,
       totalEarned: 3000
+    }));
+
+    companyInvoiceServiceMock = jasmine.createSpyObj<CompanyInvoiceService>('CompanyInvoiceService', ['getSummary']);
+    companyInvoiceServiceMock.getSummary.and.returnValue(of({
+      unpaidCount: 0,
+      unpaidAmount: 0,
+      overdueCount: 0,
+      overdueAmount: 0,
+      paidCount: 0,
+      averagePaymentDays: null
     }));
 
     const plans: Plan[] = [
@@ -94,6 +108,10 @@ describe('ProjectOverviewComponent', () => {
               }
             ])
           }
+        },
+        {
+          provide: CompanyInvoiceService,
+          useValue: companyInvoiceServiceMock
         },
         {
           provide: PlanService,
@@ -232,5 +250,123 @@ describe('ProjectOverviewComponent', () => {
     component.openIncomePlanMode();
 
     expect(routerMock.navigate).toHaveBeenCalledWith(['/projects', 'project-1', 'income-plans']);
+  });
+
+  it('should not load or render company invoice summary for a personal project', () => {
+    expect(companyInvoiceServiceMock.getSummary).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[data-testid="company-summary"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="company-project-badge"]')).toBeNull();
+  });
+});
+
+describe('ProjectOverviewComponent - company invoices summary', () => {
+  const summary: CompanyInvoiceSummary = {
+    unpaidCount: 2,
+    unpaidAmount: 9999,
+    overdueCount: 1,
+    overdueAmount: 300,
+    paidCount: 3,
+    averagePaymentDays: 14.5
+  };
+
+  async function setup(isCompany: boolean) {
+    const companyInvoiceServiceMock = jasmine.createSpyObj<CompanyInvoiceService>('CompanyInvoiceService', ['getSummary']);
+    companyInvoiceServiceMock.getSummary.and.returnValue(of(summary));
+
+    const projectServiceMock = jasmine.createSpyObj<ProjectService>(
+      'ProjectService',
+      ['getUserProject', 'selectUserProject', 'getYearlyInfo'],
+      { selectedUserProject$: of(undefined) }
+    );
+    projectServiceMock.getUserProject.and.returnValue(of({
+      id: 'membership-1',
+      userId: 'user-1',
+      project: { id: 'project-1', name: 'Company One', preferredCurrency: 'USD', isCompany },
+      role: 'Admin'
+    } as unknown as UserProject));
+    projectServiceMock.getYearlyInfo.and.returnValue(of({
+      totalBudget: 0,
+      totalSpend: 0,
+      totalOverspend: 0,
+      totalRemaining: 0,
+      totalEarned: 100
+    }));
+
+    await TestBed.configureTestingModule({
+      imports: [ProjectOverviewComponent],
+      providers: [
+        provideNativeDateAdapter(),
+        { provide: Router, useValue: jasmine.createSpyObj<Router>('Router', ['navigate']) },
+        { provide: ProjectService, useValue: projectServiceMock },
+        { provide: CompanyInvoiceService, useValue: companyInvoiceServiceMock },
+        {
+          provide: IncomeService,
+          useValue: {
+            get: () => of([
+              { id: 'income-1', name: 'Paid income', date: '2026-03-02', amount: 100 }
+            ])
+          }
+        },
+        { provide: PlanService, useValue: { getPlans: () => of([]) } },
+        { provide: CategoryService, useValue: { get: () => of([]) } },
+        {
+          provide: GlobalService,
+          useValue: {
+            currentLanguage: 'en',
+            currency: 'USD',
+            currencySymbol: '$',
+            groupSeparator: ',',
+            decimalSeparator: '.'
+          }
+        },
+        { provide: CurrentDateService, useValue: { currentDate: new Date('2026-03-01T12:00:00') } },
+        ...provideTranslateService()
+      ]
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ProjectOverviewComponent);
+    const component = fixture.componentInstance;
+    component.projectId = 'project-1';
+    fixture.detectChanges();
+
+    return { fixture, component, companyInvoiceServiceMock };
+  }
+
+  it('should load and render the company summary for a company project', async () => {
+    const { fixture, component, companyInvoiceServiceMock } = await setup(true);
+
+    expect(companyInvoiceServiceMock.getSummary).toHaveBeenCalledWith('project-1');
+    expect(component.companySummary).toEqual(summary);
+    expect(fixture.nativeElement.querySelector('[data-testid="company-summary"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="company-project-badge"]')).not.toBeNull();
+  });
+
+  it('should not load or render the company summary for a personal project', async () => {
+    const { fixture, component, companyInvoiceServiceMock } = await setup(false);
+
+    expect(companyInvoiceServiceMock.getSummary).not.toHaveBeenCalled();
+    expect(component.companySummary).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="company-summary"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="company-project-badge"]')).toBeNull();
+  });
+
+  it('should keep outstanding invoices out of earned income and charts', async () => {
+    const { component, fixture } = await setup(true);
+    fixture.detectChanges();
+
+    expect(component.companySummary?.unpaidAmount).toBe(9999);
+    expect(component.totalIncome).toBe(100);
+    const incomeSeriesTotal = component.yearIncomeExpenseChartData.datasets[0].data
+      .reduce((total: number, value) => total + Number(value ?? 0), 0);
+    expect(incomeSeriesTotal).toBe(100);
+  });
+
+  it('should refresh the summary after invoice changes request an overview refresh', async () => {
+    const { companyInvoiceServiceMock } = await setup(true);
+    const callsBefore = companyInvoiceServiceMock.getSummary.calls.count();
+
+    TestBed.inject(ProjectOverviewRefreshService).requestRefresh('project-1');
+
+    expect(companyInvoiceServiceMock.getSummary.calls.count()).toBe(callsBefore + 1);
   });
 });

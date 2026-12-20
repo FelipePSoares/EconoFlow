@@ -12,6 +12,10 @@ import { IncomeListScreen } from '../screens/incomes/IncomeListScreen';
 import { IncomeFormScreen } from '../screens/incomes/IncomeFormScreen';
 import { RecordAttachmentsScreen } from '../screens/attachments/RecordAttachmentsScreen';
 import { NotificationListScreen } from '../screens/notifications/NotificationListScreen';
+import { CompanyInvoicesScreen } from '../screens/company/CompanyInvoicesScreen';
+import { CompanyInvoiceDetailScreen } from '../screens/company/CompanyInvoiceDetailScreen';
+import { CompanyInvoiceFormScreen } from '../screens/company/CompanyInvoiceFormScreen';
+import type { CompanyInvoiceRequest } from '../api/types';
 
 export type OverviewStackParamList = {
   MonthlyOverview: undefined;
@@ -71,12 +75,28 @@ export type OverviewStackParamList = {
     month: string;
     title: string;
   };
+  CompanyInvoices: undefined;
+  CompanyInvoiceDetail: { invoiceId: string };
+  CompanyInvoiceForm: {
+    invoiceId?: string;
+    initialValues?: CompanyInvoiceRequest;
+  };
 };
 
 const Stack = createNativeStackNavigator<OverviewStackParamList>();
 
 // Aurora screens that own their own full-screen header — suppress the nav bar
-const HEADERLESS = ['MonthlyOverview', 'CategoryList', 'ExpenseList', 'IncomeList', 'NotificationCentre', 'AddCategory'] as const;
+const HEADERLESS = [
+  'MonthlyOverview',
+  'CategoryList',
+  'ExpenseList',
+  'IncomeList',
+  'NotificationCentre',
+  'AddCategory',
+  'CompanyInvoices',
+  'CompanyInvoiceDetail',
+  'CompanyInvoiceForm',
+] as const;
 
 export const OverviewStackNavigator: React.FC = () => {
   const { t } = useTranslation();
@@ -134,6 +154,21 @@ export const OverviewStackNavigator: React.FC = () => {
         name="RecordAttachments"
         component={RecordAttachmentsScreen}
         options={{ title: t('Attachments') }}
+      />
+      <Stack.Screen
+        name="CompanyInvoices"
+        component={CompanyInvoicesScreen}
+        options={{ title: t('CompanyInvoices') }}
+      />
+      <Stack.Screen
+        name="CompanyInvoiceDetail"
+        component={CompanyInvoiceDetailScreen}
+        options={{ title: t('CompanyInvoice') }}
+      />
+      <Stack.Screen
+        name="CompanyInvoiceForm"
+        component={CompanyInvoiceFormScreen}
+        options={{ title: t('CompanyInvoice') }}
       />
       <Stack.Screen name="NotificationCentre" component={NotificationListScreen} />
     </Stack.Navigator>

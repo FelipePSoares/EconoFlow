@@ -125,12 +125,12 @@ Tests derive relative dates (e.g. "today + 2 days") from the same `SystemClock` 
 |--------|-----------|----------------|
 | `User` | AccessControl | Extends `IdentityUser<Guid>`; carries `LanguageCode`, `NotificationChannels`, `DefaultProjectId` |
 | `UserProject` | AccessControl | Junction between User ↔ Project; holds `Role`, invitation `Token`, `Accepted`, `ExpiryDate` |
-| `Project` | FinancialProject | Root aggregate for financial data; owns Categories, Incomes, Plans, TaxYear config |
+| `Project` | FinancialProject | Root aggregate for financial data; owns Categories, Incomes, Plans, TaxYear config; `IsCompany` marks a company project (existing projects default personal) |
 | `Category` | Financial | Groups Expenses; has `DisplayOrder` and static factory for default categories |
 | `Expense` | Financial | Extends `BaseExpense`; has `Budget`, optional `Items`, `IsDeductible` |
 | `ExpenseItem` | Financial | Sub-record of an Expense; same validation rules |
 | `Refund` | Financial | Child of an Expense; soft-delete; `Expense.RefundedAmount`/`NetAmount` reduce spending and are netted in the expense's period |
-| `Income` | Financial | Project-level (not category-level); no future-dated amounts |
+| `Income` | Financial | Project-level (not category-level); no future-dated amounts; `IsPaid` defaults true (existing incomes paid); unpaid company invoices carry optional `ClientName`/`DueDate`, a required `InvoiceDate`, no received date (`Date` is the default sentinel) until `MarkAsPaid()` records the backend date — see [docs/company-projects-contract.md](docs/company-projects-contract.md) |
 | `Attachment` | Financial | Lifecycle: Temporary → attached to Expense/ExpenseItem/Income |
 | `Plan` | FinancialProject | Savings goal; balance updated through `PlanEntry` records |
 | `Notification` | Account | Multi-channel notification with delivery state machine |
@@ -240,6 +240,8 @@ ICollection<Guid> GetAffectedUsers(params EntityState[] states); // For notifica
 ```
 
 All repositories are lazily initialized inside `UnitOfWork`. `CommitAsync()` is called once at the end of each write operation — never multiple times per request.
+
+Earned-income reads and aggregates use the shared `PaidIncomeSpecification.PaidOnly()` predicate (`EasyFinance.Application/Specifications/PaidIncomeSpecification.cs`) so unpaid company invoices — whose `Date` is the default sentinel — never count as income. The dedicated company invoice routes map those records through `CompanyInvoiceMap`; generic income and income-attachment routes reject unpaid targets with an `AppResponse` error. Generic paid-income detail, delete and restore queries are scoped through the route's project, preventing cross-project access by an income id. Company invoice write graphs deliberately bypass the enabled-user filter when loading a historical creator, while still excluding deleted invoices. Invoice-date validation and overdue labels on both clients use the backend's UTC calendar day. The frozen routes, DTOs and behaviour are in [docs/company-projects-contract.md](docs/company-projects-contract.md).
 
 ### 3.5 Server (`EasyFinance.Server`)
 

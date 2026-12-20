@@ -19,6 +19,7 @@ import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import { GlassScreen } from '../../components/common/GlassScreen';
 import { GlassCard } from '../../components/common/GlassCard';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
+import { useAppTheme } from '../../theme/useAppTheme';
 import { AuroraPrimaryButton } from '../../components/auth/AuroraPrimaryButton';
 import type { UserProject } from '../../api/types';
 
@@ -39,6 +40,7 @@ const PROJECT_GRADIENTS = [
 export const ProjectListScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTranslation();
   const { dark, ink, ink2 } = useAuroraSkin();
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   // The tab navigator already places this screen clear of the status bar, so the top inset is
   // taken through the guard rather than booked twice (see `useTabTopInset`).
@@ -136,8 +138,38 @@ export const ProjectListScreen: React.FC<Props> = ({ navigation }) => {
                         <View style={[styles.roleBadge, { backgroundColor: roleColor + '22' }]}>
                           <Text style={[styles.roleText, { color: roleColor }]}>{item.role}</Text>
                         </View>
+                        {item.project.isCompany && (
+                          <View
+                            testID={`project-company-badge-${item.project.id}`}
+                            style={[styles.companyBadge, { backgroundColor: colors.primary + '22' }]}
+                          >
+                            <MaterialCommunityIcons
+                              name="office-building-outline"
+                              size={11}
+                              color={colors.primary}
+                            />
+                            <Text style={[styles.companyText, { color: colors.primary }]}>
+                              {t('LabelCompanyProject')}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
+
+                    {item.role !== 'Viewer' && (
+                      <TouchableOpacity
+                        testID={`project-settings-${item.project.id}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('AccessibilityProjectSettings')}
+                        onPress={() =>
+                          navigation.navigate('ProjectSettings', { projectId: item.project.id })
+                        }
+                        hitSlop={8}
+                        style={styles.settingsBtn}
+                      >
+                        <MaterialCommunityIcons name="cog-outline" size={20} color={ink2} />
+                      </TouchableOpacity>
+                    )}
 
                     {/* Active check */}
                     {isActive ? (
@@ -204,6 +236,16 @@ const styles = StyleSheet.create({
   metaCurrency: { fontSize: 12.5, fontWeight: '600' },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   roleText: { fontSize: 11, fontWeight: '700' },
+  companyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  companyText: { fontSize: 11, fontWeight: '700' },
+  settingsBtn: { padding: 4 },
 
   activeLine: { height: 3, marginHorizontal: 16, borderRadius: 999, marginBottom: 12 },
 });

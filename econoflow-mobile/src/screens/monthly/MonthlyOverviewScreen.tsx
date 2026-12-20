@@ -41,6 +41,7 @@ import { CategoryCard } from '../../components/budget/CategoryCard';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
 import { useAppTheme } from '../../theme/useAppTheme';
 import { DonutRing } from '../../components/common/DonutRing';
+import { CompanySummaryCard } from '../../components/company/CompanySummaryCard';
 
 type Props = {
   navigation: NativeStackNavigationProp<OverviewStackParamList, 'MonthlyOverview'>;
@@ -66,6 +67,7 @@ export const MonthlyOverviewScreen: React.FC<Props> = ({ navigation }) => {
   const topInset = useTabTopInset();
   const [month, setMonth] = useState(currentMonth());
   const [refreshing, setRefreshing] = useState(false);
+  const [companyRefreshKey, setCompanyRefreshKey] = useState(0);
   const [dismissedForMonth, setDismissedForMonth] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<{ visible: boolean; id: string | null }>({ visible: false, id: null });
 
@@ -79,6 +81,7 @@ export const MonthlyOverviewScreen: React.FC<Props> = ({ navigation }) => {
   const { selectedProject, currency, setSelectedProject } = useProjectStore();
   const { data: projects } = useProjects();
   const projectId = selectedProject?.project.id ?? '';
+  const isCompany = selectedProject?.project.isCompany === true;
 
   const {
     data: categories, isLoading: loadingCats, isFetching: fetchingCats,
@@ -118,6 +121,9 @@ export const MonthlyOverviewScreen: React.FC<Props> = ({ navigation }) => {
   const onRefresh = async () => {
     setRefreshing(true);
     await Promise.all([refetchCats(), refetchIncs()]);
+    if (isCompany) {
+      setCompanyRefreshKey((key) => key + 1);
+    }
     setRefreshing(false);
   };
 
@@ -198,9 +204,26 @@ export const MonthlyOverviewScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={[styles.greeting, { color: ink2 }]}>
                 {t('LabelHello') ?? 'Olá'}, {user?.firstName ?? user?.email?.split('@')[0] ?? ''} 👋
               </Text>
-              <Text style={[styles.projectName, { color: ink }]}>
-                {selectedProject.project.name}
-              </Text>
+              <View style={styles.projectNameRow}>
+                <Text style={[styles.projectName, { color: ink }]}>
+                  {selectedProject.project.name}
+                </Text>
+                {isCompany && (
+                  <View
+                    testID="overview-company-badge"
+                    style={[styles.companyBadge, { backgroundColor: colors.primary + '22' }]}
+                  >
+                    <MaterialCommunityIcons
+                      name="office-building-outline"
+                      size={11}
+                      color={colors.primary}
+                    />
+                    <Text style={[styles.companyBadgeText, { color: colors.primary }]}>
+                      {t('LabelCompanyProject')}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </View>
           </TouchableOpacity>
           <TouchableOpacity
@@ -222,6 +245,15 @@ export const MonthlyOverviewScreen: React.FC<Props> = ({ navigation }) => {
           message={t('ErrorGeneric')}
           onDismiss={() => setDismissedForMonth(month)}
         />
+
+        {isCompany && (
+          <CompanySummaryCard
+            projectId={projectId}
+            currency={currency}
+            onPress={() => navigation.navigate('CompanyInvoices')}
+            refreshKey={companyRefreshKey}
+          />
+        )}
 
         {/* ── Balance hero ─────────────────────────────────────────────────── */}
         <GlassCard dark={dark} radius={28} intensity={55} style={styles.heroCard}>
@@ -410,6 +442,16 @@ const styles = StyleSheet.create({
   avatarText:  { color: '#fff', fontWeight: 'bold', fontSize: 18 },
   greeting:    { fontSize: 12.5, fontWeight: '600' },
   projectName: { fontSize: 16, fontWeight: 'bold' },
+  projectNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  companyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  companyBadgeText: { fontSize: 10.5, fontWeight: '700' },
   notifCard:   { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
 
   heroCard:    { marginHorizontal: 18, marginBottom: 12 },

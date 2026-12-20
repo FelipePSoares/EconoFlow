@@ -6,6 +6,20 @@ export function extractApiErrors(error: unknown): Record<string, string[]> {
 }
 
 /**
+ * First message of the backend's structured error body, when there is one. Screens show it
+ * through ErrorBanner so a business refusal (for example leaving company mode with unpaid
+ * invoices) reaches the customer instead of a generic failure.
+ */
+export function firstApiErrorMessage(error: unknown): string | null {
+  for (const messages of Object.values(extractApiErrors(error))) {
+    if (Array.isArray(messages) && messages.length > 0 && typeof messages[0] === 'string') {
+      return messages[0];
+    }
+  }
+  return null;
+}
+
+/**
  * Whether the API refused an upload because the file's *content* did not match what it
  * declared. The server keys that rejection to `contentType`, and the response is a 400 -
  * a retry of the same file would fail identically, so callers should explain the problem

@@ -10,6 +10,7 @@ export class ProjectDto {
   taxYearStartMonth?: number | null;
   taxYearStartDay?: number | null;
   taxYearLabeling?: TaxYearLabeling | null;
+  isCompany?: boolean;
 
   static fromProject(project: Project): ProjectDto {
     const dto = new ProjectDto();
@@ -20,6 +21,7 @@ export class ProjectDto {
     dto.taxYearStartMonth = project.taxYearStartMonth ?? null;
     dto.taxYearStartDay = project.taxYearStartDay ?? null;
     dto.taxYearLabeling = project.taxYearLabeling ?? null;
+    dto.isCompany = project.isCompany ?? false;
     return dto;
   }
 

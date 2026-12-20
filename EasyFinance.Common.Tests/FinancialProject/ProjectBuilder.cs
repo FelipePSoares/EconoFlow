@@ -60,6 +60,12 @@ namespace EasyFinance.Common.Tests.FinancialProject
             return this;
         }
 
+        public ProjectBuilder AddIsCompany(bool isCompany = true)
+        {
+            this.project.SetIsCompany(isCompany);
+            return this;
+        }
+
         public ProjectBuilder AddTaxYearRule(
             TaxYearType taxYearType,
             int? taxYearStartMonth = null,

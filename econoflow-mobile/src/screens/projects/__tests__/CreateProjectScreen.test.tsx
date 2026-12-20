@@ -147,11 +147,16 @@ jest.mock('../../../monitoring/sentry', () => ({
 // ─── Store / hook mocks ───────────────────────────────────────────────────────
 
 const mockMutateAsync = jest.fn();
+const mockSetCompanyModeMutateAsync = jest.fn();
 const mockSetSelectedProject = jest.fn();
 
 jest.mock('../../../hooks/useProjects', () => ({
   useCreateProject: jest.fn(() => ({
     mutateAsync: mockMutateAsync,
+    isPending: false,
+  })),
+  useSetCompanyMode: jest.fn(() => ({
+    mutateAsync: mockSetCompanyModeMutateAsync,
     isPending: false,
   })),
 }));
@@ -199,6 +204,13 @@ const getPutTaxYearMock = (): jest.Mock =>
 describe('CreateProjectScreen', () => {
   beforeEach(() => {
     mockMutateAsync.mockReset();
+    mockSetCompanyModeMutateAsync.mockReset();
+    mockSetCompanyModeMutateAsync.mockResolvedValue({
+      id: 'proj-1',
+      name: 'My Project',
+      preferredCurrency: 'EUR',
+      isCompany: true,
+    });
     mockNavigate.mockReset();
     mockGoBack.mockReset();
     mockSetSelectedProject.mockReset();
@@ -258,7 +270,60 @@ describe('CreateProjectScreen', () => {
       );
       expect(mockSetSelectedProject).toHaveBeenCalledWith(MOCK_USER_PROJECT);
       expect(mockNavigate).toHaveBeenCalledWith('SmartSetup', expect.objectContaining({ projectId: 'proj-1' }));
+      expect(mockSetCompanyModeMutateAsync).not.toHaveBeenCalled();
     });
+  });
+
+  it('creates a company project first and then sets company mode through the dedicated endpoint', async () => {
+    mockMutateAsync.mockResolvedValue(MOCK_USER_PROJECT);
+    getPutTaxYearMock().mockResolvedValue({ data: undefined });
+
+    await render(<CreateProjectScreen navigation={mockNavigation} />);
+
+    await fireEvent.changeText(screen.getByTestId('PlaceholderProjectName'), 'My Studio');
+    await fireEvent.press(screen.getByText('LabelCompanyProject'));
+    await fireEvent.press(screen.getByTestId('ButtonCreate'));
+
+    await waitFor(() => {
+      expect(mockSetCompanyModeMutateAsync).toHaveBeenCalledWith({
+        projectId: 'proj-1',
+        isCompany: true,
+      });
+      expect(mockMutateAsync.mock.invocationCallOrder[0]).toBeLessThan(
+        mockSetCompanyModeMutateAsync.mock.invocationCallOrder[0],
+      );
+      expect(mockSetSelectedProject).toHaveBeenCalledWith({
+        ...MOCK_USER_PROJECT,
+        project: { ...MOCK_USER_PROJECT.project, isCompany: true },
+      });
+      expect(mockNavigate).toHaveBeenCalledWith(
+        'SmartSetup',
+        expect.objectContaining({ projectId: 'proj-1' }),
+      );
+    });
+  });
+
+  it('shows the backend refusal in an ErrorBanner when company mode cannot be set', async () => {
+    mockMutateAsync.mockResolvedValue(MOCK_USER_PROJECT);
+    getPutTaxYearMock().mockResolvedValue({ data: undefined });
+    mockSetCompanyModeMutateAsync.mockRejectedValue({
+      response: {
+        data: { errors: { IsCompany: ['Company mode is not available for this project.'] } },
+      },
+    });
+
+    await render(<CreateProjectScreen navigation={mockNavigation} />);
+
+    await fireEvent.changeText(screen.getByTestId('PlaceholderProjectName'), 'My Studio');
+    await fireEvent.press(screen.getByText('LabelCompanyProject'));
+    await fireEvent.press(screen.getByTestId('ButtonCreate'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('error-banner')).toHaveTextContent(
+        'Company mode is not available for this project.',
+      );
+    });
+    expect(mockNavigate).not.toHaveBeenCalledWith('SmartSetup', expect.anything());
   });
 
   it('shows ErrorBanner when createProject API call fails', async () => {

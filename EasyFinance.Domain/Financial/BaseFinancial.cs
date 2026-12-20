@@ -38,9 +38,7 @@ namespace EasyFinance.Domain.Financial
             {
                 var response = AppResponse.Success();
 
-                if (Date < SystemClock.TodayDate.AddYears(-5))
-                    response.AddErrorMessage(nameof(Date), string.Format(ValidationMessages.CantAddExpenseOlderThanYears, 5));
-
+                ValidateDate(response);
                 ValidateAmount(response);
 
                 if (string.IsNullOrEmpty(CreatorName) && CreatedBy == default)
@@ -55,6 +53,16 @@ namespace EasyFinance.Domain.Financial
 
                 return response;
             }
+        }
+
+        /// <summary>
+        /// Received/accounting date rules. Entities whose date is not a received date
+        /// (an unpaid invoice) override this to opt out.
+        /// </summary>
+        protected virtual void ValidateDate(AppResponse response)
+        {
+            if (Date < SystemClock.TodayDate.AddYears(-5))
+                response.AddErrorMessage(nameof(Date), string.Format(ValidationMessages.CantAddExpenseOlderThanYears, 5));
         }
 
         public void SetName(string name) => Name = name;

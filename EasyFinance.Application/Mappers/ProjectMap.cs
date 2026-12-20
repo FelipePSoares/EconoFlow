@@ -20,6 +20,7 @@ namespace EasyFinance.Application.Mappers
                 Id = project.Id,
                 Name = project.Name,
                 PreferredCurrency = project.PreferredCurrency,
+                IsCompany = project.IsCompany,
                 TaxYearType = project.TaxYearType,
                 TaxYearStartMonth = project.TaxYearStartMonth,
                 TaxYearStartDay = project.TaxYearStartDay,

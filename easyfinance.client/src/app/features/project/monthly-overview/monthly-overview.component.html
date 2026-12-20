@@ -3,7 +3,11 @@
     <div class="col-12">
       @if (userProject && userProject.project && userProject.project.name) {
         <div class="text-center mt-3 mb-4">
-          <h2 class="mb-0">{{ userProject.project.name }}</h2>
+          <h2 class="mb-0">{{ userProject.project.name }}
+            @if (userProject.project.isCompany) {
+              <span class="badge rounded-pill text-bg-primary align-middle ms-2" data-testid="company-project-badge">{{ 'CompanyProject' | translate }}</span>
+            }
+          </h2>
         </div>
       }
 

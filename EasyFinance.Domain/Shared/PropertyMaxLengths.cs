@@ -19,7 +19,8 @@ namespace EasyFinance.Domain.Shared
             [PropertyType.ExpenseItemName] = 150,
             [PropertyType.RefundName] = 150,
             [PropertyType.IncomeName] = 150,
-            [PropertyType.ProjectName] = 150
+            [PropertyType.ProjectName] = 150,
+            [PropertyType.IncomeClientName] = 150
         };
 
         public static int GetMaxLength(PropertyType propertytype)

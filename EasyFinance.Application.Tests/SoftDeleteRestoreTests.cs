@@ -30,7 +30,7 @@ namespace EasyFinance.Application.Tests
 
             var incomeId = this.project1.Incomes.First().Id;
 
-            var result = await incomeService.DeleteAsync(incomeId);
+            var result = await incomeService.DeleteAsync(this.project1.Id, incomeId);
 
             result.Succeeded.Should().BeTrue();
 
@@ -49,7 +49,7 @@ namespace EasyFinance.Application.Tests
             var incomeService = scope.ServiceProvider.GetRequiredService<IIncomeService>();
 
             var incomeId = this.project1.Incomes.First().Id;
-            await incomeService.DeleteAsync(incomeId);
+            await incomeService.DeleteAsync(this.project1.Id, incomeId);
 
             var from = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
             var to = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
@@ -67,9 +67,9 @@ namespace EasyFinance.Application.Tests
             var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
             var incomeId = this.project1.Incomes.First().Id;
-            await incomeService.DeleteAsync(incomeId);
+            await incomeService.DeleteAsync(this.project1.Id, incomeId);
 
-            var result = await incomeService.RestoreAsync(incomeId);
+            var result = await incomeService.RestoreAsync(this.project1.Id, incomeId);
 
             result.Succeeded.Should().BeTrue();
 
@@ -87,7 +87,7 @@ namespace EasyFinance.Application.Tests
             using var scope = this.serviceProvider.CreateScope();
             var incomeService = scope.ServiceProvider.GetRequiredService<IIncomeService>();
 
-            var result = await incomeService.RestoreAsync(Guid.Empty);
+            var result = await incomeService.RestoreAsync(this.project1.Id, Guid.Empty);
 
             result.Succeeded.Should().BeFalse();
         }

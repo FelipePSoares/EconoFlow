@@ -37,12 +37,9 @@ namespace EasyFinance.Server.Controllers
         }
 
         [HttpGet("{incomeId}")]
-        public IActionResult GetById(Guid incomeId)
+        public IActionResult GetById(Guid projectId, Guid incomeId)
         {
-            var income = incomeService.GetById(incomeId);
-
-            if (income == null) return NotFound();
-
+            var income = incomeService.GetById(projectId, incomeId);
             return ValidateResponse(income, HttpStatusCode.OK);
         }
 
@@ -78,17 +75,17 @@ namespace EasyFinance.Server.Controllers
         }
 
         [HttpDelete("{incomeId}")]
-        public async Task<IActionResult> DeleteAsync(Guid incomeId)
+        public async Task<IActionResult> DeleteAsync(Guid projectId, Guid incomeId)
         {
-            var deleteResult = await incomeService.DeleteAsync(incomeId);
+            var deleteResult = await incomeService.DeleteAsync(projectId, incomeId);
 
             return ValidateResponse(deleteResult, HttpStatusCode.NoContent);
         }
 
         [HttpPut("{incomeId}/restore")]
-        public async Task<IActionResult> RestoreAsync(Guid incomeId)
+        public async Task<IActionResult> RestoreAsync(Guid projectId, Guid incomeId)
         {
-            var result = await incomeService.RestoreAsync(incomeId);
+            var result = await incomeService.RestoreAsync(projectId, incomeId);
             return ValidateResponse(result, HttpStatusCode.NoContent);
         }
 
