@@ -14,6 +14,7 @@ using EasyFinance.Domain.Financial;
 using EasyFinance.Domain.Shared;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.JsonPatch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -134,6 +135,91 @@ namespace EasyFinance.Application.Tests
                 .IncomeRepository.NoTrackable()
                 .FirstAsync(i => i.Id == invoice.Id);
             persisted.IsDeleted.Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task PatchingAPaidInvoice_ShouldStillWorkAfterItsCreatorWasDisabled()
+        {
+            var invoice = await SeedInvoiceAsync(
+                this.project1.Id,
+                "Invoice to correct",
+                100m,
+                SystemClock.TodayDate,
+                isPaid: true,
+                receivedDate: SystemClock.TodayDate,
+                createdBy: this.user1);
+            await DisableUserAsync(this.user1.Id);
+            var patch = new JsonPatchDocument<IncomeRequestDTO>();
+            patch.Replace(income => income.Name, "Corrected invoice name");
+
+            using var scope = this.serviceProvider.CreateScope();
+            var incomeService = scope.ServiceProvider.GetRequiredService<IIncomeService>();
+            var result = await incomeService.UpdateAsync(
+                this.user2,
+                this.project1.Id,
+                invoice.Id,
+                patch);
+
+            result.Succeeded.Should().BeTrue();
+            result.Data.Name.Should().Be("Corrected invoice name");
+        }
+
+        [Fact]
+        public async Task CreatingPaidIncome_ShouldSucceedWhenTheProjectAlreadyHasAHistoricalIncome()
+        {
+            await SeedPaidIncomeOlderThanFiveYearsAsync();
+
+            using var scope = this.serviceProvider.CreateScope();
+            var incomeService = scope.ServiceProvider.GetRequiredService<IIncomeService>();
+            var result = await incomeService.CreateAsync(
+                this.user1,
+                this.project1.Id,
+                new IncomeRequestDTO
+                {
+                    Name = "Current income",
+                    Date = SystemClock.TodayDate,
+                    Amount = 100m
+                });
+
+            result.Succeeded.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task CreatingPaidIncome_ShouldSucceedWhenAnotherIncomeHasADisabledCreator()
+        {
+            await SeedInvoiceAsync(
+                this.project1.Id,
+                "Invoice from a disabled colleague",
+                100m,
+                SystemClock.TodayDate,
+                isPaid: true,
+                receivedDate: SystemClock.TodayDate,
+                createdBy: this.user2);
+            await DisableUserAsync(this.user2.Id);
+
+            using var scope = this.serviceProvider.CreateScope();
+            var incomeService = scope.ServiceProvider.GetRequiredService<IIncomeService>();
+            var result = await incomeService.CreateAsync(
+                this.user1,
+                this.project1.Id,
+                new IncomeRequestDTO
+                {
+                    Name = "Current income",
+                    Date = SystemClock.TodayDate,
+                    Amount = 100m
+                });
+
+            result.Succeeded.Should().BeTrue();
+        }
+
+        private async Task DisableUserAsync(Guid userId)
+        {
+            using var scope = this.serviceProvider.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var user = await userManager.FindByIdAsync(userId.ToString());
+            user.Should().NotBeNull();
+            user.SetEnabled(false);
+            (await userManager.UpdateAsync(user)).Succeeded.Should().BeTrue();
         }
 
         private async Task SeedPaidIncomeOlderThanFiveYearsAsync()

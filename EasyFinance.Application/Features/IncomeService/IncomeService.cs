@@ -113,17 +113,15 @@ namespace EasyFinance.Application.Features.IncomeService
             var income = incomeDto.FromDTO();
             income.SetCreatedBy(user);
 
-            var project = unitOfWork.ProjectRepository.Trackable().Include(p => p.Incomes).FirstOrDefault(p => p.Id == projectId);
+            var project = unitOfWork.ProjectRepository.Trackable().FirstOrDefault(p => p.Id == projectId)
+                ?? throw new KeyNotFoundException(ValidationMessages.ProjectNotFound);
+            project.Incomes.Add(income);
 
+            // Validate only the new income. Revalidating the whole project graph would apply
+            // today's date rules to historical income and hide disabled creators.
             var savedIncome = this.unitOfWork.IncomeRepository.InsertOrUpdate(income);
             if (savedIncome.Failed)
                 return AppResponse<IncomeResponseDTO>.Error(savedIncome.Messages);
-
-            project.Incomes.Add(income);
-
-            var savedProject = this.unitOfWork.ProjectRepository.InsertOrUpdate(project);
-            if (savedProject.Failed)
-                return AppResponse<IncomeResponseDTO>.Error(savedProject.Messages);
 
             // Link before the single commit so a rejected attachment id never leaves a persisted
             // income behind for the caller to duplicate on retry.
@@ -172,8 +170,10 @@ namespace EasyFinance.Application.Features.IncomeService
 
             var existingIncome = unitOfWork.ProjectRepository
                 .Trackable()
-                .Where(p => p.Id == projectId)
+                .IgnoreQueryFilters()
+                .Where(p => p.Id == projectId && !p.IsArchived)
                 .SelectMany(project => project.Incomes)
+                .Where(income => !income.IsDeleted)
                 .Include(e => e.Attachments)
                 .Include(e => e.CreatedBy)
                 .FirstOrDefault(p => p.Id == incomeId) ?? throw new KeyNotFoundException(ValidationMessages.IncomeNotFound);

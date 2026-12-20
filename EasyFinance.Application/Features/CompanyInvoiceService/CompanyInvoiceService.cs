@@ -239,6 +239,7 @@ namespace EasyFinance.Application.Features.CompanyInvoiceService
                     // filtered by the enabled-user query filter, but the persisted invoice
                     // must remain editable, payable and reversible by current managers.
                     .IgnoreQueryFilters()
+                    .Where(project => !project.IsArchived)
                     .Include(p => p.Incomes.Where(income => !income.IsDeleted))
                         .ThenInclude(income => income.CreatedBy)
                 : unitOfWork.ProjectRepository.NoTrackable()

@@ -436,4 +436,20 @@ describe('CompanyInvoicesComponent', () => {
     expect(component.isOverdue(makeDto({ status: CompanyInvoiceStatus.Overdue }))).toBeTrue();
     expect(component.isOverdue(unpaidInvoice())).toBeFalse();
   });
+
+  it('should display invoice timing using the UTC calendar day around local midnight', () => {
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-08-01T00:30:00+01:00'));
+
+      const timing = component.getTimingLabel(makeDto({
+        dueDate: new Date(2026, 6, 31),
+        invoiceDate: new Date(2026, 6, 1)
+      }));
+
+      expect(timing).toEqual({ key: 'CompanyInvoiceDueToday', params: { count: 0 } });
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

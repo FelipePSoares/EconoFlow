@@ -207,7 +207,7 @@ export class CompanyInvoicesComponent implements OnInit {
   }
 
   getTimingLabel(invoice: CompanyInvoiceDto): CompanyInvoiceTiming | null {
-    return getCompanyInvoiceTiming(invoice, new Date());
+    return getCompanyInvoiceTiming(invoice);
   }
 
   getStatusLabelKey(invoice: CompanyInvoiceDto): string {
