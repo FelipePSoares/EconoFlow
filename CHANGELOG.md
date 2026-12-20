@@ -10,6 +10,25 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.1.74] - 2026-12-20
+
+### Added
+
+- **Company projects (#1169):** mark a project as a company and record client
+  invoices as unpaid income with an optional client, invoice date and due date.
+  Unpaid invoices stay out of earned income, reports and charts while the company
+  overview shows outstanding and overdue amounts and the average time to payment.
+- **Company projects (#1169):** marking an invoice paid records the backend's current
+  date as the income date while preserving the invoice date. Paid invoices can be
+  reversed, and switching a project back to personal is blocked while unpaid
+  invoices remain. The workflow is available in both the web app and the Android app.
+
+### Fixed
+
+- **Incomes:** paid-income detail, delete and restore operations are scoped to the
+  project in their route, preventing access by an income id from another project.
+  Company invoice dates and overdue labels use the backend's UTC calendar day.
+
 ## [1.1.73] - 2026-12-20
 
 ### Added

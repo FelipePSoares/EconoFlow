@@ -9,6 +9,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-20
+
+### Added
+
+- **Company projects (#1169):** mark a project as a company and manage unpaid
+  client invoices with an optional client, invoice date and due date. The overview
+  separately shows awaiting-payment and overdue totals and the average time to
+  payment. Marking an invoice paid records its payment date and makes it count as
+  income; reversing the payment removes it again. Switching company mode off is
+  blocked until unpaid invoices are settled.
+
 ## [1.0.3] - 2026-12-20
 
 ### Added
