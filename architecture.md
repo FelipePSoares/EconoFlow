@@ -241,6 +241,8 @@ ICollection<Guid> GetAffectedUsers(params EntityState[] states); // For notifica
 
 All repositories are lazily initialized inside `UnitOfWork`. `CommitAsync()` is called once at the end of each write operation — never multiple times per request.
 
+Earned-income reads and aggregates use the shared `PaidIncomeSpecification.PaidOnly()` predicate (`EasyFinance.Application/Specifications/PaidIncomeSpecification.cs`) so unpaid company invoices — whose `Date` is the default sentinel — never count as income. The dedicated company invoice routes map those records through `CompanyInvoiceMap`; generic income and income-attachment routes reject unpaid targets with an `AppResponse` error. The frozen routes, DTOs and behaviour are in [docs/company-projects-contract.md](docs/company-projects-contract.md).
+
 ### 3.5 Server (`EasyFinance.Server`)
 
 ASP.NET Core 10 host. Everything in this layer is infrastructure for the HTTP boundary.

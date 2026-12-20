@@ -468,6 +468,9 @@ namespace EasyFinance.Application.Features.AttachmentService
             if (user == null)
                 return AppResponse.Error(nameof(user), string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(user)));
 
+            if (!income.IsPaid)
+                return AppResponse.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
+
             var temporaryIds = temporaryAttachmentIds
                 .Where(id => id != Guid.Empty)
                 .Distinct()
@@ -526,6 +529,9 @@ namespace EasyFinance.Application.Features.AttachmentService
 
             var income = await GetIncomeAsync(projectId, incomeId, trackChanges: true);
 
+            if (!income.IsPaid)
+                return AppResponse<AttachmentResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
+
             var safeFileName = NormalizeFileName(fileName);
 
             string createdStorageKey = null;
@@ -570,6 +576,9 @@ namespace EasyFinance.Application.Features.AttachmentService
                 return AppResponse<AttachmentFileResponseDTO>.Error(nameof(attachmentId), ValidationMessages.InvalidAttachmentId);
 
             var income = await GetIncomeAsync(projectId, incomeId, trackChanges: false);
+            if (!income.IsPaid)
+                return AppResponse<AttachmentFileResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
+
             var attachment = income.Attachments.FirstOrDefault(a => a.Id == attachmentId)
                 ?? throw new KeyNotFoundException(ValidationMessages.AttachmentNotFound);
 
@@ -592,6 +601,9 @@ namespace EasyFinance.Application.Features.AttachmentService
                 return AppResponse.Error(nameof(attachmentId), ValidationMessages.InvalidAttachmentId);
 
             var income = await GetIncomeAsync(projectId, incomeId, trackChanges: true);
+            if (!income.IsPaid)
+                return AppResponse.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
+
             var attachment = income.Attachments.FirstOrDefault(a => a.Id == attachmentId)
                 ?? throw new KeyNotFoundException(ValidationMessages.AttachmentNotFound);
 

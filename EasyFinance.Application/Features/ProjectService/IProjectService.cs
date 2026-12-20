@@ -21,6 +21,8 @@ namespace EasyFinance.Application.Features.ProjectService
 
         Task<AppResponse<ProjectResponseDTO>> UpdateAsync(User user, Guid projectId, JsonPatchDocument<ProjectRequestDTO> projectDto);
 
+        Task<AppResponse<ProjectResponseDTO>> SetCompanyAsync(Guid projectId, CompanyProjectRequestDTO projectDto);
+
         Task<AppResponse> ArchiveAsync(Guid id);
 
         Task<AppResponse<ICollection<ExpenseResponseDTO>>> CopyBudgetFromPreviousMonthAsync(User user, Guid id, DateOnly currentDate);

@@ -476,4 +476,19 @@ You will be redirect in 5 seconds ...</value>
   <data name="PersonalProjectCantHaveUnpaidIncomes" xml:space="preserve">
     <value>A personal project cannot have unpaid invoices. Mark the project as a company first.</value>
   </data>
+  <data name="UnpaidIncomeNotAvailable" xml:space="preserve">
+    <value>An unpaid company invoice is not available through the income endpoints.</value>
+  </data>
+  <data name="ProjectIsNotCompany" xml:space="preserve">
+    <value>Company invoices are only available for company projects.</value>
+  </data>
+  <data name="PaidInvoiceCantBeEdited" xml:space="preserve">
+    <value>A paid invoice cannot be edited. Reverse the payment first.</value>
+  </data>
+  <data name="PaidInvoiceCantBeDeleted" xml:space="preserve">
+    <value>A paid invoice cannot be deleted. Reverse the payment first.</value>
+  </data>
+  <data name="IncomePaymentAndInvoiceFieldsCantBeChanged" xml:space="preserve">
+    <value>Payment status and invoice details cannot be changed through the income update endpoint.</value>
+  </data>
 </root>

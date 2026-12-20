@@ -159,6 +159,16 @@ namespace EasyFinance.Server.Controllers
             return ValidateResponse(updateResult, HttpStatusCode.OK);
         }
 
+        [HttpPut("{projectId}/company")]
+        public async Task<IActionResult> SetCompanyAsync(Guid projectId, [FromBody] CompanyProjectRequestDTO companyDto)
+        {
+            if (companyDto == null) return BadRequest();
+
+            var response = await projectService.SetCompanyAsync(projectId, companyDto);
+
+            return ValidateResponse(response, HttpStatusCode.OK);
+        }
+
         [HttpPut("{projectId}/archive")]
         public async Task<IActionResult> ArchiveProjectAsync(Guid projectId)
         {
