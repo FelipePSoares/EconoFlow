@@ -238,7 +238,7 @@ namespace EasyFinance.Application.Features.IncomeService
             var income = unitOfWork.ProjectRepository
                 .Trackable()
                 .IgnoreQueryFilters()
-                .Where(project => project.Id == projectId)
+                .Where(project => project.Id == projectId && !project.IsArchived)
                 .SelectMany(project => project.Incomes)
                 .IgnoreQueryFilters()
                 .FirstOrDefault(i => i.Id == incomeId)

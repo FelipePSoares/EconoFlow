@@ -212,6 +212,39 @@ namespace EasyFinance.Application.Tests
             result.Succeeded.Should().BeTrue();
         }
 
+        [Fact]
+        public async Task RestoringIncome_ShouldFailWhenItsProjectIsArchived()
+        {
+            var invoice = await SeedInvoiceAsync(
+                this.project1.Id,
+                "Income in an archived project",
+                100m,
+                SystemClock.TodayDate,
+                isPaid: true,
+                receivedDate: SystemClock.TodayDate);
+            await SoftDeleteInvoiceAsync(invoice.Id);
+
+            using (var scope = this.serviceProvider.CreateScope())
+            {
+                var projectService = scope.ServiceProvider.GetRequiredService<IProjectService>();
+                (await projectService.ArchiveAsync(this.project1.Id)).Succeeded.Should().BeTrue();
+            }
+
+            using (var scope = this.serviceProvider.CreateScope())
+            {
+                var incomeService = scope.ServiceProvider.GetRequiredService<IIncomeService>();
+                Func<Task> restore = () => incomeService.RestoreAsync(this.project1.Id, invoice.Id);
+
+                await restore.Should().ThrowAsync<KeyNotFoundException>();
+
+                var persisted = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>()
+                    .IncomeRepository.NoTrackable()
+                    .IgnoreQueryFilters()
+                    .FirstAsync(i => i.Id == invoice.Id);
+                persisted.IsDeleted.Should().BeTrue();
+            }
+        }
+
         private async Task DisableUserAsync(Guid userId)
         {
             using var scope = this.serviceProvider.CreateScope();
