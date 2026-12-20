@@ -410,7 +410,7 @@ namespace EasyFinance.Application.Tests
                 Request("Invoice", 100m, today.AddDays(-3), today.AddDays(5), "ACME"));
             (await service.PayAsync(this.project1.Id, created.Data.Id)).Succeeded.Should().BeTrue();
 
-            incomeService.GetById(created.Data.Id).Data.IsPaid.Should().BeTrue();
+            incomeService.GetById(this.project1.Id, created.Data.Id).Data.IsPaid.Should().BeTrue();
             incomeService.GetAll(this.project1.Id).Data.Should().Contain(i => i.Id == created.Data.Id);
 
             var reversed = await service.ReverseAsync(this.project1.Id, created.Data.Id);
@@ -428,7 +428,7 @@ namespace EasyFinance.Application.Tests
             persisted.IsPaid.Should().BeFalse();
             persisted.InvoiceDate.Should().Be(today.AddDays(-3));
 
-            incomeService.GetById(created.Data.Id).Succeeded.Should().BeFalse();
+            incomeService.GetById(this.project1.Id, created.Data.Id).Succeeded.Should().BeFalse();
             incomeService.GetAll(this.project1.Id).Data.Should().NotContain(i => i.Id == created.Data.Id);
 
             var reversedAgain = await service.ReverseAsync(this.project1.Id, created.Data.Id);

@@ -87,7 +87,7 @@ namespace EasyFinance.Application.Tests
             var unpaidInvoice = await SeedInvoiceAsync(this.project1.Id, "Unpaid invoice", 130m,
                 SystemClock.TodayDate.AddDays(-2));
 
-            var result = incomeService.GetById(unpaidInvoice.Id);
+            var result = incomeService.GetById(this.project1.Id, unpaidInvoice.Id);
 
             result.Succeeded.Should().BeFalse();
             result.Messages.Should().Contain(message => message.Code == nameof(Income.IsPaid));
@@ -103,7 +103,7 @@ namespace EasyFinance.Application.Tests
             var paidInvoice = await SeedInvoiceAsync(this.project1.Id, "Paid invoice", 130m, invoiceDate,
                 dueDate: today, clientName: "ACME", isPaid: true, receivedDate: today);
 
-            var result = incomeService.GetById(paidInvoice.Id);
+            var result = incomeService.GetById(this.project1.Id, paidInvoice.Id);
 
             result.Succeeded.Should().BeTrue();
             result.Data.Id.Should().Be(paidInvoice.Id);

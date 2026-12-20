@@ -101,26 +101,25 @@ namespace EasyFinance.Application.Features.ProjectService
             if (projectDto == null)
                 return AppResponse<ProjectResponseDTO>.Error(code: nameof(projectDto), description: string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(projectDto)));
 
-            var project = await unitOfWork.ProjectRepository
-                .Trackable()
-                .Include(p => p.Incomes)
-                    .ThenInclude(income => income.CreatedBy)
-                .FirstOrDefaultAsync(p => p.Id == projectId) ?? throw new KeyNotFoundException(ValidationMessages.ProjectNotFound);
-
             if (!projectDto.IsCompany)
             {
                 // Check unpaid invoices through their own query as well: the tracked project
-                // graph above includes CreatedBy (needed for validation), and the User query
-                // filter must not be able to hide an unpaid invoice from this guard.
+                // graph must not be able to hide an unpaid invoice from this guard.
                 var hasUnpaidInvoices = await unitOfWork.ProjectRepository
                     .NoTrackable()
                     .Where(p => p.Id == projectId)
                     .SelectMany(p => p.Incomes)
                     .AnyAsync(income => !income.IsPaid);
 
-                if (hasUnpaidInvoices || project.Incomes.Any(income => !income.IsPaid && !income.IsDeleted))
+                if (hasUnpaidInvoices)
                     return AppResponse<ProjectResponseDTO>.Error(code: nameof(Project.Incomes), description: ValidationMessages.PersonalProjectCantHaveUnpaidIncomes);
             }
+
+            // Load only the project: validating a graph containing historical incomes would
+            // re-run today's date rules on records that were valid when they were created.
+            var project = await unitOfWork.ProjectRepository
+                .Trackable()
+                .FirstOrDefaultAsync(p => p.Id == projectId) ?? throw new KeyNotFoundException(ValidationMessages.ProjectNotFound);
 
             var wasCompany = project.IsCompany;
             project.SetIsCompany(projectDto.IsCompany);

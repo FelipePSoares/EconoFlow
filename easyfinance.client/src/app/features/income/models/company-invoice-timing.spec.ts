@@ -1,6 +1,6 @@
 import { CompanyInvoiceStatus } from 'src/app/core/models/company-invoice';
 import { CompanyInvoiceDto } from './company-invoice-dto';
-import { getCompanyInvoiceTiming } from './company-invoice-timing';
+import { getCompanyInvoiceTiming, getUtcCalendarDate } from './company-invoice-timing';
 
 describe('getCompanyInvoiceTiming', () => {
   const today = new Date(2026, 5, 20, 15, 30);
@@ -55,5 +55,28 @@ describe('getCompanyInvoiceTiming', () => {
     const timing = getCompanyInvoiceTiming(makeInvoice({ isPaid: true, status: CompanyInvoiceStatus.Paid }), today);
 
     expect(timing).toBeNull();
+  });
+
+  it('should derive the company calendar date from UTC rather than the local calendar', () => {
+    const instant = new Date('2026-08-01T00:30:00+01:00');
+
+    expect(getUtcCalendarDate(instant).getFullYear()).toBe(2026);
+    expect(getUtcCalendarDate(instant).getMonth()).toBe(6);
+    expect(getUtcCalendarDate(instant).getDate()).toBe(31);
+  });
+
+  it('should use the UTC calendar date for the default timing day', () => {
+    jasmine.clock().install();
+    try {
+      jasmine.clock().mockDate(new Date('2026-08-01T00:30:00+01:00'));
+
+      const timing = getCompanyInvoiceTiming(
+        makeInvoice({ dueDate: new Date(2026, 6, 31), invoiceDate: new Date(2026, 6, 1) })
+      );
+
+      expect(timing).toEqual({ key: 'CompanyInvoiceDueToday', params: { count: 0 } });
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 });

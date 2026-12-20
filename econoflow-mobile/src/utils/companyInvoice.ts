@@ -24,12 +24,19 @@ export const parseInvoiceAmount = (value: string): number => {
 };
 
 /**
+ * The backend validates and records invoice dates against the UTC calendar day. Build a
+ * local-midnight Date carrying those UTC fields for date pickers and form validation.
+ */
+export const utcCalendarToday = (now: Date = new Date()): Date =>
+  new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+
+/**
  * Client-side mirror of the backend invoice validation. The server stays the authority;
  * this only avoids an obvious round-trip for the editable fields the form owns.
  */
 export function validateCompanyInvoiceForm(
   input: CompanyInvoiceFormInput,
-  today: Date = new Date(),
+  today: Date = utcCalendarToday(),
 ): CompanyInvoiceValidationError | null {
   if (!input.name.trim()) {
     return 'nameRequired';

@@ -169,6 +169,8 @@ An **Income** belongs to a Project (not a category) and records money received.
 - Company projects can record unpaid income/invoices with an optional client name and due date. An unpaid invoice never counts as earned income until it is explicitly marked as paid. Marking paid records the backend's current calendar date as the received date and preserves the original invoice date. Payments are full only; reversing a payment returns the invoice to unpaid and removes the received date.
 - Overdue is derived on read (unpaid with a due date before the backend's current date). Average payment days uses invoice date vs received date.
 - Only paid incomes count in income lists and totals. Generic income endpoints never settle or reverse payment or expose an unpaid record as received income; unpaid invoices are managed through the project-scoped CompanyInvoices API. The exact fields, DTOs and routes are frozen in [docs/company-projects-contract.md](docs/company-projects-contract.md).
+- Generic paid-income detail/delete/restore operations are scoped to the project in their route, so an income id from another project cannot be read or changed through it.
+- Company calendar dates are UTC, matching the backend's clock. Both clients use that calendar day for invoice-date validation and overdue/waiting labels, even when the device's local date differs.
 
 ---
 

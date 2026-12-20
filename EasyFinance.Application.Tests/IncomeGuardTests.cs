@@ -144,7 +144,7 @@ namespace EasyFinance.Application.Tests
             var unpaidInvoice = await SeedInvoiceAsync(this.project1.Id, "Unpaid invoice", 130m,
                 SystemClock.TodayDate.AddDays(-2));
 
-            var result = await incomeService.DeleteAsync(unpaidInvoice.Id);
+            var result = await incomeService.DeleteAsync(this.project1.Id, unpaidInvoice.Id);
 
             result.Succeeded.Should().BeFalse();
             result.Messages.Should().Contain(message => message.Code == nameof(Income.IsPaid));
@@ -165,7 +165,7 @@ namespace EasyFinance.Application.Tests
                 SystemClock.TodayDate.AddDays(-2));
             await SoftDeleteInvoiceAsync(unpaidInvoice.Id);
 
-            var result = await incomeService.RestoreAsync(unpaidInvoice.Id);
+            var result = await incomeService.RestoreAsync(this.project1.Id, unpaidInvoice.Id);
 
             result.Succeeded.Should().BeFalse();
             result.Messages.Should().Contain(message => message.Code == nameof(Income.IsPaid));
@@ -186,7 +186,7 @@ namespace EasyFinance.Application.Tests
             var paidInvoice = await SeedInvoiceAsync(this.project1.Id, "Paid invoice", 130m, today.AddDays(-2),
                 isPaid: true, receivedDate: today);
 
-            var result = await incomeService.DeleteAsync(paidInvoice.Id);
+            var result = await incomeService.DeleteAsync(this.project1.Id, paidInvoice.Id);
 
             result.Succeeded.Should().BeTrue();
             var persisted = await unitOfWork.IncomeRepository.NoTrackable()

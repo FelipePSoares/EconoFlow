@@ -17,6 +17,7 @@ import { dateBeforeValidator } from '../../../core/utils/custom-validators/date-
 import { maxDateValidator } from '../../../core/utils/custom-validators/min-date-validator';
 import { formatDate, toUtcMomentDate } from '../../../core/utils/date';
 import { CompanyInvoiceDto } from '../models/company-invoice-dto';
+import { getUtcCalendarDate } from '../models/company-invoice-timing';
 
 @Component({
   selector: 'app-company-invoice-form',
@@ -79,8 +80,7 @@ export class CompanyInvoiceFormComponent implements OnInit {
 
     this.editingInvoice = this.invoice ? structuredClone(this.invoice) : null;
 
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const today = getUtcCalendarDate();
     const initialInvoiceDate = toUtcMomentDate(this.editingInvoice?.invoiceDate ?? today);
     const initialDueDate = this.editingInvoice?.dueDate ? toUtcMomentDate(this.editingInvoice.dueDate) : null;
 

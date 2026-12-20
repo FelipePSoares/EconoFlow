@@ -86,15 +86,15 @@ namespace EasyFinance.Application.Features.IncomeService
             return AppResponse<ICollection<IncomeResponseDTO>>.Success(result);
         }
 
-        public AppResponse<IncomeResponseDTO> GetById(Guid incomeId)
+        public AppResponse<IncomeResponseDTO> GetById(Guid projectId, Guid incomeId)
         {
-            var result = unitOfWork.IncomeRepository
+            var result = unitOfWork.ProjectRepository
                 .NoTrackable()
+                .Where(project => project.Id == projectId)
+                .SelectMany(project => project.Incomes)
                 .Include(e => e.Attachments)
-                .FirstOrDefault(p => p.Id == incomeId);
-
-            if (result == null)
-                return AppResponse<IncomeResponseDTO>.Error(code: nameof(incomeId), description: ValidationMessages.IncomeNotFound);
+                .FirstOrDefault(p => p.Id == incomeId)
+                ?? throw new KeyNotFoundException(ValidationMessages.IncomeNotFound);
 
             if (!result.IsPaid)
                 return AppResponse<IncomeResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
@@ -208,18 +208,17 @@ namespace EasyFinance.Application.Features.IncomeService
             return AppResponse<IncomeResponseDTO>.Success(persistedIncome.ToDTO());
         }
 
-        public async Task<AppResponse> DeleteAsync(Guid incomeId)
+        public async Task<AppResponse> DeleteAsync(Guid projectId, Guid incomeId)
         {
             if (incomeId == Guid.Empty)
                 return AppResponse.Error(code: nameof(incomeId), description: ValidationMessages.InvalidIncomeId);
 
-            var income = unitOfWork.IncomeRepository.Trackable().FirstOrDefault(i => i.Id == incomeId);
-
-            if (income == null)
-            {
-                logger.LogWarning("Income not found for soft deletion!");
-                return AppResponse.Success();
-            }
+            var income = unitOfWork.ProjectRepository
+                .Trackable()
+                .Where(project => project.Id == projectId)
+                .SelectMany(project => project.Incomes)
+                .FirstOrDefault(i => i.Id == incomeId)
+                ?? throw new KeyNotFoundException(ValidationMessages.IncomeNotFound);
 
             if (!income.IsPaid)
                 return AppResponse.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
@@ -231,18 +230,19 @@ namespace EasyFinance.Application.Features.IncomeService
             return AppResponse.Success();
         }
 
-        public async Task<AppResponse> RestoreAsync(Guid incomeId)
+        public async Task<AppResponse> RestoreAsync(Guid projectId, Guid incomeId)
         {
             if (incomeId == Guid.Empty)
                 return AppResponse.Error(code: nameof(incomeId), description: ValidationMessages.InvalidIncomeId);
 
-            var income = unitOfWork.IncomeRepository
+            var income = unitOfWork.ProjectRepository
                 .Trackable()
                 .IgnoreQueryFilters()
-                .FirstOrDefault(i => i.Id == incomeId);
-
-            if (income == null)
-                return AppResponse.Success();
+                .Where(project => project.Id == projectId)
+                .SelectMany(project => project.Incomes)
+                .IgnoreQueryFilters()
+                .FirstOrDefault(i => i.Id == incomeId)
+                ?? throw new KeyNotFoundException(ValidationMessages.IncomeNotFound);
 
             if (!income.IsPaid)
                 return AppResponse.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);

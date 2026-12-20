@@ -237,3 +237,8 @@ One additive migration: `20261220215455_AddCompanyProjectsAndInvoices`.
   income views; existing clients can ignore the new fields.
 - The migration replaces `IX_Incomes_ProjectId` with the composite index (EF generated it
   this way); do not add a second migration for this feature.
+- Calendar dates are UTC. Clients must use the UTC calendar day, not the device-local day,
+  for invoice-date validation and waiting/overdue labels; the server remains authoritative.
+- Generic income detail, delete and restore are scoped by the `{projectId}` route. A foreign
+  income id behaves as not found. Invoice write paths load the creator without the
+  enabled-user filter so a historical invoice remains payable after its creator is disabled.

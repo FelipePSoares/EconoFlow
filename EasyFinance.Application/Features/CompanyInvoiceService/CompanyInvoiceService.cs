@@ -77,15 +77,11 @@ namespace EasyFinance.Application.Features.CompanyInvoiceService
                 invoiceDate: invoiceDto.InvoiceDate,
                 dueDate: invoiceDto.DueDate);
 
+            project.AddIncome(invoice);
+
             var savedIncome = unitOfWork.IncomeRepository.InsertOrUpdate(invoice);
             if (savedIncome.Failed)
                 return AppResponse<CompanyInvoiceResponseDTO>.Error(savedIncome.Messages);
-
-            project.AddIncome(invoice);
-
-            var savedProject = unitOfWork.ProjectRepository.InsertOrUpdate(project);
-            if (savedProject.Failed)
-                return AppResponse<CompanyInvoiceResponseDTO>.Error(savedProject.Messages);
 
             await unitOfWork.CommitAsync();
 
@@ -239,7 +235,11 @@ namespace EasyFinance.Application.Features.CompanyInvoiceService
             // filter: an invoice created by a now-disabled user is still a persisted invoice.
             IQueryable<Project> projectQuery = trackChanges
                 ? unitOfWork.ProjectRepository.Trackable()
-                    .Include(p => p.Incomes)
+                    // A former colleague may own a historical invoice. Their user row is
+                    // filtered by the enabled-user query filter, but the persisted invoice
+                    // must remain editable, payable and reversible by current managers.
+                    .IgnoreQueryFilters()
+                    .Include(p => p.Incomes.Where(income => !income.IsDeleted))
                         .ThenInclude(income => income.CreatedBy)
                 : unitOfWork.ProjectRepository.NoTrackable()
                     .Include(p => p.Incomes);
@@ -255,7 +255,10 @@ namespace EasyFinance.Application.Features.CompanyInvoiceService
         }
 
         private static Income GetInvoice(Project project, Guid incomeId)
-            => project.Incomes.FirstOrDefault(income => income.Id == incomeId && income.InvoiceDate.HasValue)
+            => project.Incomes.FirstOrDefault(income =>
+                    income.Id == incomeId
+                    && income.InvoiceDate.HasValue
+                    && !income.IsDeleted)
                 ?? throw new KeyNotFoundException(ValidationMessages.IncomeNotFound);
     }
 }

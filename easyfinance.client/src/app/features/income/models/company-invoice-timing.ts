@@ -10,11 +10,20 @@ function toUtcDayNumber(date: Date): number {
 }
 
 /**
+ * The backend records and validates invoice dates against the UTC calendar day. Build a
+ * local-midnight date carrying those same UTC calendar fields so date pickers and day
+ * arithmetic use the authoritative day rather than the browser's local day.
+ */
+export function getUtcCalendarDate(now: Date = new Date()): Date {
+  return new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
+/**
  * Returns the translation key and day count describing how long an unpaid invoice has been
  * waiting or how many days remain before/after its due date. Paid invoices have no waiting
  * label. Days are calendar days, not elapsed 24-hour periods.
  */
-export function getCompanyInvoiceTiming(invoice: CompanyInvoiceDto, today: Date = new Date()): CompanyInvoiceTiming | null {
+export function getCompanyInvoiceTiming(invoice: CompanyInvoiceDto, today: Date = getUtcCalendarDate()): CompanyInvoiceTiming | null {
   if (invoice.isPaid) {
     return null;
   }

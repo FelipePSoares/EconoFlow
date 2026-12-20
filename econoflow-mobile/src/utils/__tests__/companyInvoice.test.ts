@@ -2,8 +2,10 @@ import {
   companyInvoiceStatusKey,
   formatAveragePaymentDays,
   parseInvoiceAmount,
+  utcCalendarToday,
   validateCompanyInvoiceForm,
 } from '../companyInvoice';
+import { toDateOnly } from '../date';
 
 const today = new Date(2026, 5, 20);
 
@@ -108,5 +110,23 @@ describe('validateCompanyInvoiceForm', () => {
         today,
       ),
     ).toBe('amountPositive');
+  });
+
+  it('uses the backend UTC calendar date, not the device local date', () => {
+    const instant = new Date('2026-08-01T00:30:00+01:00');
+
+    expect(toDateOnly(utcCalendarToday(instant))).toBe('2026-07-31');
+    expect(
+      validateCompanyInvoiceForm(
+        { ...valid, invoiceDate: new Date(2026, 7, 1), dueDate: null },
+        utcCalendarToday(instant),
+      ),
+    ).toBe('invoiceDateInFuture');
+    expect(
+      validateCompanyInvoiceForm(
+        { ...valid, invoiceDate: new Date(2026, 7, 1), dueDate: null },
+        new Date(2026, 7, 1),
+      ),
+    ).toBeNull();
   });
 });

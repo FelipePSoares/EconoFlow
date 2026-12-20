@@ -29,6 +29,7 @@ import { AuroraPrimaryButton } from '../../components/auth/AuroraPrimaryButton';
 import { toDateOnly, fromDateOnly } from '../../utils/date';
 import {
   parseInvoiceAmount,
+  utcCalendarToday,
   validateCompanyInvoiceForm,
   type CompanyInvoiceValidationError,
 } from '../../utils/companyInvoice';
@@ -57,7 +58,7 @@ export const CompanyInvoiceFormScreen: React.FC<Props> = ({ navigation, route })
   );
   const [clientName, setClientName] = useState(initialValues?.clientName ?? '');
   const [invoiceDate, setInvoiceDate] = useState<Date>(
-    initialValues?.invoiceDate ? fromDateOnly(initialValues.invoiceDate) : new Date(),
+    initialValues?.invoiceDate ? fromDateOnly(initialValues.invoiceDate) : utcCalendarToday(),
   );
   const [dueDate, setDueDate] = useState<Date | null>(
     initialValues?.dueDate ? fromDateOnly(initialValues.dueDate) : null,
@@ -219,7 +220,7 @@ export const CompanyInvoiceFormScreen: React.FC<Props> = ({ navigation, route })
                   testID="company-invoice-date-picker"
                   value={invoiceDate}
                   mode="date"
-                  maximumDate={new Date()}
+                  maximumDate={utcCalendarToday()}
                   onChange={(_event, selected) => {
                     setShowInvoicePicker(false);
                     if (selected) setInvoiceDate(selected);
