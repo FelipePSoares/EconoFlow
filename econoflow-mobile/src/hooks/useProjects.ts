@@ -30,3 +30,14 @@ export const usePatchProject = (projectId: string) => {
     },
   });
 };
+
+export const useSetCompanyMode = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, isCompany }: { projectId: string; isCompany: boolean }) =>
+      ProjectsApi.putCompanyMode(projectId, isCompany).then((r) => r.data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+};

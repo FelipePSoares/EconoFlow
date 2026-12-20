@@ -139,6 +139,15 @@ Verify every item below before marking the task done — quote the offending lin
 - **Bottom-sheet keyboard handling (#1055):** the Quick Add sheet is content-sized (`maxHeight: '100%'` inside a wrapper that holds the top safe-area padding; the ScrollView content holds the bottom one) and uses exactly one keyboard mechanism per platform. On iOS the wrapper's `behavior` is `undefined` and `ScrollView automaticallyAdjustKeyboardInsets` is the mechanism; on Android the wrapper uses `behavior="padding"` because Expo apps are edge-to-edge and the window no longer resizes for the keyboard (`automaticallyAdjustKeyboardInsets` is iOS-only). Never enable both — that double offset is what pushed the sheet off-screen.
 - **Error handling**: `ErrorBanner` component at `src/components/common/ErrorBanner.tsx`
 
+## Company projects and invoices
+
+The frozen HTTP contract is [`docs/company-projects-contract.md`](../docs/company-projects-contract.md). Mobile rules:
+
+- **Company mode is a dedicated route.** Creating a project calls `POST /api/Projects` first and then `PUT /api/Projects/{id}/company` through `putCompanyMode` / `useSetCompanyMode` only when the customer chose Company. The same switch is reached later from the project card's settings entry (`ProjectSettingsScreen`); generic create/patch never carries `isCompany`. A backend refusal (unpaid invoices still exist) is shown verbatim in `ErrorBanner` and the switch reverts. Viewers see the switch disabled and no settings entry.
+- **Awaiting payment is not income.** `CompanyInvoicesScreen` lists every invoice all-time, split into awaiting payment (including old and overdue invoices) and paid history. `CompanySummaryCard` on Overview shows outstanding/overdue totals and counts plus average payment days; it is rendered only for `project.isCompany` and is never folded into balance, earned-income totals or charts.
+- **Pay and reverse are explicit one-action mutations.** `useMarkCompanyInvoicePaid` / `useReverseCompanyInvoicePayment` call the contract's `pay` / `reverse` routes and invalidate both `['companyInvoices', projectId]` and `['incomes', projectId]` — every cached income month, so the backend decides which month receives today's receipt and viewing another month never shows it there. Screens guard against double-submit with an in-flight ref and disabled/loading controls; reverse and unpaid delete ask for confirmation first.
+- **Paid invoices are immutable.** Edit and delete controls exist only while unpaid; a paid invoice shows received date/status and only Reverse payment. Invoice forms edit only the contract's editable fields (name, amount, optional client, invoice date, optional due date) and never expose a received date; `useCompanyInvoices`/`companyInvoices.api.ts` own all invoice HTTP.
+
 ## File attachments
 
 Attachment support uses **native modules** — verify it on a native build rather than Expo Go:

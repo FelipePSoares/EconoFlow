@@ -43,6 +43,7 @@ export interface Project {
   name: string;
   preferredCurrency: string;
   isArchived: boolean;
+  isCompany?: boolean;
 }
 
 export interface UserProject {
@@ -115,6 +116,49 @@ export interface Income {
   date: string;
   amount: number;
   attachments: Attachment[];
+  isPaid?: boolean;
+  clientName?: string | null;
+  invoiceDate?: string | null;
+  dueDate?: string | null;
+}
+
+export type CompanyInvoiceStatus = 'Unpaid' | 'Overdue' | 'Paid';
+
+export interface CompanyInvoice {
+  id: string;
+  name: string;
+  amount: number;
+  clientName: string | null;
+  invoiceDate: string;
+  dueDate: string | null;
+  isPaid: boolean;
+  receivedDate: string | null;
+  status: CompanyInvoiceStatus;
+}
+
+/** Create/update payload: editable invoice fields only, never payment status or date. */
+export interface CompanyInvoiceRequest {
+  name: string;
+  amount: number;
+  clientName: string | null;
+  invoiceDate: string;
+  dueDate: string | null;
+}
+
+export interface CompanyInvoiceSummary {
+  unpaidCount: number;
+  unpaidAmount: number;
+  overdueCount: number;
+  overdueAmount: number;
+  paidCount: number;
+  averagePaymentDays: number | null;
+}
+
+export interface CompanyProjectResponse {
+  id: string;
+  name: string;
+  preferredCurrency: string;
+  isCompany: boolean;
 }
 
 export interface PatchOperation {

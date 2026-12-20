@@ -362,3 +362,79 @@ describe('i18n catalogue parity', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('i18n company projects and invoices keys', () => {
+  const companyKeys = [
+    'LabelCompanyProject',
+    'LabelPersonalProject',
+    'FieldProjectType',
+    'CompanyProjectHint',
+    'ProjectSettings',
+    'CompanySettingsDescription',
+    'CompanySettingsViewerReadOnly',
+    'ErrorProjectNotFound',
+    'AccessibilityBack',
+    'AccessibilityProjectSettings',
+    'CompanyInvoices',
+    'CompanyInvoicesAwaitingTitle',
+    'CompanyInvoicesPaidTitle',
+    'CompanyInvoicesOnlyForCompany',
+    'LabelNoAwaitingInvoices',
+    'LabelNoPaidInvoices',
+    'ButtonNewCompanyInvoice',
+    'CompanyInvoicesCount',
+    'CompanyInvoicesUnpaidCount',
+    'CompanyInvoicesPaidCount',
+    'CompanyInvoicesOutstanding',
+    'CompanyInvoiceStatusUnpaid',
+    'CompanyInvoiceStatusOverdue',
+    'CompanyInvoiceStatusPaid',
+    'CompanyInvoiceDueDate',
+    'CompanyInvoiceInvoiceDate',
+    'CompanyInvoiceReceivedDate',
+    'CompanyInvoiceClient',
+    'CompanyInvoiceNoClient',
+    'CompanyInvoiceNoDueDate',
+    'CompanyInvoice',
+    'CompanyInvoiceAmount',
+    'LabelEditCompanyInvoice',
+    'LabelAddCompanyInvoice',
+    'LabelDeleteCompanyInvoice',
+    'ButtonMarkAsPaid',
+    'ButtonReversePayment',
+    'CompanyInvoiceReverseConfirmTitle',
+    'CompanyInvoiceReverseConfirmMessage',
+    'CompanyInvoiceDeleteConfirmTitle',
+    'CompanyInvoiceDeleteConfirmMessage',
+    'CompanyInvoicePaidImmutableHint',
+    'CompanyInvoiceFormHint',
+    'FieldClientName',
+    'FieldInvoiceDate',
+    'FieldDueDate',
+    'ValidationInvoiceAmountPositive',
+    'ValidationInvoiceClientMaxLength',
+    'ValidationInvoiceDateInFuture',
+    'ValidationInvoiceDueBeforeInvoice',
+    'ButtonClearDueDate',
+    'ButtonSetDueDate',
+    'CompanySummaryTitle',
+    'CompanySummaryOutstanding',
+    'CompanySummaryOverdue',
+    'CompanySummaryAverage',
+    'CompanySummaryDays',
+    'CompanySummaryNoPaidInvoices',
+    'CompanySummaryPaidSample',
+    'CompanySummaryUnpaidCount',
+    'CompanySummaryOverdueCount',
+  ];
+
+  companyKeys.forEach((key) => {
+    it(`en.json contains ${key}`, () => {
+      expect((en as LocaleMap)[key]).toBeTruthy();
+    });
+
+    it(`pt.json contains ${key}`, () => {
+      expect((pt as LocaleMap)[key]).toBeTruthy();
+    });
+  });
+});

@@ -19,8 +19,9 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import type { ProjectStackParamList } from '../../navigation/ProjectStackNavigator';
 import type { SessionParamList } from '../../navigation/SessionNavigator';
-import { useCreateProject } from '../../hooks/useProjects';
+import { useCreateProject, useSetCompanyMode } from '../../hooks/useProjects';
 import { putTaxYearSettings } from '../../api/projects.api';
+import { firstApiErrorMessage } from '../../utils/apiErrors';
 import { captureError } from '../../monitoring/sentry';
 import { useProjectStore } from '../../store/projectStore';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
@@ -53,11 +54,13 @@ export const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
   const { dark, ink, ink2 } = useAuroraSkin();
   const insets = useSafeAreaInsets();
   const createProject = useCreateProject();
+  const setCompanyMode = useSetCompanyMode();
   const { setSelectedProject } = useProjectStore();
   const fromOnboarding = route?.params?.fromOnboarding ?? false;
 
   const [taxYearType, setTaxYearType] = useState<TaxYearType>('CalendarYear');
   const [taxYearLabeling, setTaxYearLabeling] = useState<TaxYearLabeling>('ByStartYear');
+  const [isCompany, setIsCompany] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,6 +86,19 @@ export const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
         preferredCurrency: values.preferredCurrency.toUpperCase(),
       });
 
+      // Company mode is set only through its dedicated route, after the project exists.
+      let projectForSelection = userProject;
+      if (isCompany) {
+        const updatedProject = await setCompanyMode.mutateAsync({
+          projectId: userProject.project.id,
+          isCompany: true,
+        });
+        projectForSelection = {
+          ...userProject,
+          project: { ...userProject.project, ...updatedProject },
+        };
+      }
+
       await putTaxYearSettings(userProject.project.id, {
         taxYearType,
         ...(taxYearType === 'CustomStartMonth' && {
@@ -92,11 +108,11 @@ export const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
         }),
       });
 
-      setSelectedProject(userProject);
+      setSelectedProject(projectForSelection);
       navigation.navigate('SmartSetup', { projectId: userProject.project.id, fromOnboarding });
     } catch (err) {
       captureError(err, { screen: 'CreateProjectScreen', action: 'createProject' });
-      setError(t('ErrorGeneric'));
+      setError(firstApiErrorMessage(err) ?? t('ErrorGeneric'));
     } finally {
       setIsSubmitting(false);
     }
@@ -109,6 +125,7 @@ export const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
     options: [string, string][],
     activeValue: string,
     onChange: (v: string) => void,
+    testIdPrefix?: string,
   ) => (
     <View style={styles.toggleRow}>
       {options.map(([v, labelKey]) => {
@@ -116,6 +133,7 @@ export const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
         return (
           <TouchableOpacity
             key={v}
+            testID={testIdPrefix ? `${testIdPrefix}-${v}` : undefined}
             style={[
               styles.toggleBtn,
               { backgroundColor: active ? 'transparent' : toggleBg,
@@ -223,6 +241,23 @@ export const CreateProjectScreen: React.FC<Props> = ({ navigation, route }) => {
             {errors.preferredCurrency && (
               <HelperText type="error">{errors.preferredCurrency.message}</HelperText>
             )}
+
+            {/* Project type: personal or company */}
+            <Text style={[styles.sectionLabel, { color: ink2 }]}>
+              {t('FieldProjectType')}
+            </Text>
+            {renderToggle(
+              [
+                ['personal', 'LabelPersonalProject'],
+                ['company', 'LabelCompanyProject'],
+              ],
+              isCompany ? 'company' : 'personal',
+              v => setIsCompany(v === 'company'),
+              'company-mode',
+            )}
+            <Text style={[styles.fieldHint, { color: ink2 }]}>
+              {t('CompanyProjectHint')}
+            </Text>
 
             {/* Tax year type toggle */}
             <Text style={[styles.sectionLabel, { color: ink2 }]}>
@@ -407,6 +442,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 14,
     marginBottom: 0,
+  },
+  fieldHint: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 8,
   },
 
   toggleRow: { flexDirection: 'row', gap: 8, marginTop: 8 },

@@ -81,6 +81,11 @@ jest.mock('../../../monitoring/sentry', () => ({
   captureError: (...args: unknown[]) => mockCaptureError(...args),
 }));
 
+const mockCompanySummaryCard = jest.fn((_props: Record<string, unknown>) => null);
+jest.mock('../../../components/company/CompanySummaryCard', () => ({
+  CompanySummaryCard: (props: Record<string, unknown>) => mockCompanySummaryCard(props),
+}));
+
 // ─── Store / hook mocks ───────────────────────────────────────────────────────
 
 jest.mock('../../../store/projectStore', () => ({
@@ -134,7 +139,7 @@ jest.mock('../../../hooks/useNotifications', () => ({
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeProjectStore(role: 'Admin' | 'Manager' | 'Viewer') {
+function makeProjectStore(role: 'Admin' | 'Manager' | 'Viewer', isCompany = false) {
   return {
     selectedProject: {
       id: 'up-1',
@@ -143,7 +148,13 @@ function makeProjectStore(role: 'Admin' | 'Manager' | 'Viewer') {
       userEmail: 'test@test.com',
       accepted: true,
       role,
-      project: { id: 'proj-1', name: 'Test Project', preferredCurrency: 'EUR', isArchived: false },
+      project: {
+        id: 'proj-1',
+        name: 'Test Project',
+        preferredCurrency: 'EUR',
+        isArchived: false,
+        isCompany,
+      },
     },
     currency: 'EUR',
     setSelectedProject: jest.fn(),
@@ -373,6 +384,55 @@ describe('MonthlyOverviewScreen — archive-category capability', () => {
 
     fireEvent.press(screen.getByTestId('saved-panel'));
     expect(mockParentNavigate).toHaveBeenCalledWith('Plans');
+  });
+});
+
+describe('MonthlyOverviewScreen - company summary', () => {
+  beforeEach(() => {
+    mockCompanySummaryCard.mockClear();
+    (mockNavigation.navigate as jest.Mock).mockClear();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (jest.requireMock('../../../store/projectStore') as any).useProjectStore.mockImplementation(() =>
+      makeProjectStore('Manager', true),
+    );
+  });
+
+  it('shows the company summary card and company badge for a company project', async () => {
+    await act(async () => {
+      render(<MonthlyOverviewScreen navigation={mockNavigation} />);
+    });
+
+    expect(screen.getByTestId('overview-company-badge')).toBeTruthy();
+    expect(mockCompanySummaryCard).toHaveBeenCalled();
+    const props = mockCompanySummaryCard.mock.calls[0][0];
+    expect(props).toEqual(
+      expect.objectContaining({ projectId: 'proj-1', currency: 'EUR' }),
+    );
+  });
+
+  it('opens the company invoice list from the summary card', async () => {
+    await act(async () => {
+      render(<MonthlyOverviewScreen navigation={mockNavigation} />);
+    });
+
+    const props = mockCompanySummaryCard.mock.calls[0][0];
+    (props.onPress as () => void)();
+
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('CompanyInvoices');
+  });
+
+  it('hides the company summary and badge for a personal project', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (jest.requireMock('../../../store/projectStore') as any).useProjectStore.mockImplementation(() =>
+      makeProjectStore('Manager', false),
+    );
+
+    await act(async () => {
+      render(<MonthlyOverviewScreen navigation={mockNavigation} />);
+    });
+
+    expect(mockCompanySummaryCard).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('overview-company-badge')).toBeNull();
   });
 });
 
