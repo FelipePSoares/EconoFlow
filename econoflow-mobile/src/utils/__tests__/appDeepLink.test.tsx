@@ -79,8 +79,8 @@ jest.mock('expo-linear-gradient', () => {
   };
 });
 
-jest.mock('../../components/notifications/NotificationPermissionPrompt', () => ({
-  NotificationPermissionPrompt: () => null,
+jest.mock('../../components/notifications/NotificationActivationGate', () => ({
+  NotificationActivationGate: () => null,
 }));
 
 jest.mock('../../components/common/LockOverlay', () => ({

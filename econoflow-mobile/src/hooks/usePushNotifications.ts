@@ -1,11 +1,15 @@
-import { useState, useCallback } from 'react';
-import { Linking, Platform } from 'react-native';
+import { useState, useCallback, useEffect } from 'react';
+import { AppState, Linking, Platform } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
 import * as Device from 'expo-device';
 import type * as ExpoNotifications from 'expo-notifications';
+import type { NotificationChannel } from 'expo-notifications';
 import { registerExpoPushToken as apiRegister, unregisterExpoPushToken as apiUnregister } from '../api/notifications.api';
 import { useNotificationStore } from '../store/notificationStore';
-import type { PushPermissionStatus } from '../store/notificationStore';
+import type {
+  NotificationIssue,
+  PushPermissionStatus,
+} from '../store/notificationStore';
 import { captureError } from '../monitoring/sentry';
 
 /** Android notification channel created before the permission is requested. */
@@ -22,14 +26,19 @@ function isPushUnavailable(): boolean {
   return Platform.OS === 'android' && isRunningInExpoGo();
 }
 
+/** Android 8.0 (API 26) introduced channels; older releases have only the app switch. */
+function supportsNotificationChannels(): boolean {
+  return Platform.OS === 'android' && Number(Platform.Version) >= 26;
+}
+
 /**
  * Loads expo-notifications on demand instead of at module scope.
  *
  * Expo Go on Android never registers `ExpoTopicSubscriptionModule`, and
  * expo-notifications resolves it with `requireNativeModule` the moment the package is
  * imported (expo/expo#52175). A top-level `import` is therefore hoisted into the app's
- * startup graph — through `AppGate` → this module — and red-screens every screen
- * with "Cannot find native module 'ExpoTopicSubscriptionModule'" before anything renders.
+ * startup graph and red-screens every screen with "Cannot find native module
+ * 'ExpoTopicSubscriptionModule'" before anything renders.
  *
  * A plain `require` (not `import()`) is deliberate: Metro turns `import()` into an async
  * chunk, which does not resolve reliably inside Expo Go, while `require` loads the module
@@ -40,59 +49,29 @@ function loadNotifications(): typeof ExpoNotifications {
   return require('expo-notifications') as typeof ExpoNotifications;
 }
 
-/**
- * Why activation failed, so the UI can show an actionable message instead of a
- * generic one. Every failure also reaches Sentry; the reason only drives copy.
- */
-export type PushRegistrationFailure =
-  | 'device'
-  | 'unavailable'
-  | 'permission'
-  | 'api'
-  | 'unknown';
+export type NotificationReadinessIssue = Exclude<NotificationIssue, 'registration-failed'>;
 
-export type PushRegistrationResult =
-  | { ok: true }
-  | { ok: false; reason: PushRegistrationFailure };
-
-export type PushUnregistrationResult = { ok: true } | { ok: false };
-
-/**
- * What the Profile banner reports. Registration failures are re-used verbatim
- * and disabling gets its own reason, because "try again" is not a sensible
- * action there.
- */
-export type PushNotificationsError = PushRegistrationFailure | 'unregister';
-
-interface PermissionSnapshot {
-  status: string;
+export interface NotificationReadiness {
+  ready: boolean;
+  issue: NotificationReadinessIssue | null;
+  permissionStatus: PushPermissionStatus;
   canAskAgain: boolean;
 }
+
+export type PushActivationResult =
+  | { ok: true }
+  | { ok: false; issue: NotificationIssue };
+
+export type PushUnregistrationResult = { ok: true } | { ok: false };
 
 const toPermissionStatus = (status: string): PushPermissionStatus =>
   status === 'granted' || status === 'denied' ? status : 'undetermined';
 
 /**
- * Reads the OS permission into the store. Returns `null` when the permission cannot be
- * queried at all (no native module, simulator, Expo Go), so callers can leave the
- * previous state untouched instead of guessing.
+ * Android's default channel must exist before the Android 13+ permission dialog is shown.
+ * Creating an existing channel does not override a customer's later choice to mute it —
+ * Android keeps that choice — which is why inspection reads it back separately.
  */
-async function refreshPermissionState(): Promise<PermissionSnapshot | null> {
-  if (!Device.isDevice || isPushUnavailable()) {
-    return null;
-  }
-
-  const Notifications = loadNotifications();
-  if (!Notifications?.getPermissionsAsync) {
-    return null;
-  }
-
-  const { status, canAskAgain } = await Notifications.getPermissionsAsync();
-  useNotificationStore.getState().setPermissionState(toPermissionStatus(status), canAskAgain !== false);
-  return { status, canAskAgain: canAskAgain !== false };
-}
-
-/** The `default` channel must exist before the Android 13+ permission dialog is shown. */
 async function ensureNotificationChannel(
   Notifications: typeof ExpoNotifications,
 ): Promise<void> {
@@ -100,94 +79,174 @@ async function ensureNotificationChannel(
     return;
   }
 
-  try {
-    await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNEL_ID, {
-      name: 'Default',
-      importance: Notifications.AndroidImportance?.MAX ?? 5,
-    });
-  } catch (err) {
-    // A missing channel degrades delivery; it must not block the permission flow.
-    // eslint-disable-next-line no-console
-    console.warn('[PushNotifications] Could not create the notification channel', err);
-  }
+  await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNEL_ID, {
+    name: 'Default',
+    importance: Notifications.AndroidImportance?.MAX ?? 5,
+  });
+}
+
+/** `true` only when the Android channel explicitly reports no importance. */
+function isChannelDisabled(
+  Notifications: typeof ExpoNotifications,
+  channel: NotificationChannel | null,
+): boolean {
+  if (!channel) return false;
+  const none = Notifications.AndroidImportance?.NONE ?? 2;
+  return channel.importance === none;
 }
 
 /**
- * Asks for the push token and registers it with the backend, without ever showing the OS
- * permission dialog. Used once the permission is known to be granted, and by the Profile
- * toggle, whose user already expressed intent.
+ * Records what the phone is actually able to deliver. The OS is the authority: this does
+ * not open a permission dialog and does not register a token.
+ *
+ * A channel-off block is only returned when the channel exists and Android reports
+ * `importance === NONE`. A missing channel is recreated, and an unavailable query is
+ * reported as `query-failed` instead of pretending notifications are off.
  */
-export async function registerPushNotificationsAsync(
-  setExpoPushToken: (t: string) => void,
-  setNotificationsEnabled: (v: boolean) => void,
-  options: { requestPermission?: boolean } = {},
-): Promise<PushRegistrationResult> {
-  const requestPermission = options.requestPermission ?? true;
+export async function inspectNotificationReadiness(): Promise<NotificationReadiness> {
+  const store = useNotificationStore.getState();
+  const permissionStatus = store.pushPermissionStatus;
+  const canAskAgain = store.canAskForPermission;
+
+  const blocked = (
+    issue: NotificationReadinessIssue,
+    status: PushPermissionStatus = permissionStatus,
+    canAsk = canAskAgain,
+  ): NotificationReadiness => {
+    if (issue !== 'query-failed') {
+      store.setNotificationsEnabled(false);
+    }
+    store.setPermissionState(status, canAsk);
+    store.setActivationIssue(issue);
+    return { ready: false, issue, permissionStatus: status, canAskAgain: canAsk };
+  };
 
   if (!Device.isDevice) {
-    // eslint-disable-next-line no-console
-    console.warn('[PushNotifications] Registration skipped — not a physical device');
-    captureError(new Error('Push registration skipped — not a physical device'), { screen: 'usePushNotifications', action: 'register' });
-    return { ok: false, reason: 'device' };
+    return blocked('device');
   }
 
   if (isPushUnavailable()) {
-    // eslint-disable-next-line no-console
-    console.warn('[PushNotifications] Registration skipped — push notifications are unavailable in Expo Go on Android');
-    captureError(
-      new Error('Push registration skipped — unavailable in Expo Go on Android'),
-      { screen: 'usePushNotifications', action: 'register' },
-    );
-    return { ok: false, reason: 'unavailable' };
+    return blocked('unavailable');
   }
 
   try {
     const Notifications = loadNotifications();
     if (!Notifications?.getPermissionsAsync) {
-      throw new Error(
-        "expo-notifications has no native module — cannot find 'ExpoTopicSubscriptionModule'",
-      );
+      return blocked('query-failed');
     }
 
-    // The permission calls get their own guard: when either one throws (a native
-    // module failure, a device that cannot answer the query) the user's fix is still
-    // to allow notifications in the system settings, so it must not be reported as a
-    // generic "try again later" failure.
-    let finalStatus: string;
-    try {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      finalStatus = existingStatus;
-      useNotificationStore.getState().setPermissionState(toPermissionStatus(existingStatus));
-      // The app cannot answer for the registration after an OS grant it never asked for.
-      // Only an answer given *here* is recorded below, so the post-login prompt can tell
-      // "the user allowed it" from "nobody was ever asked".
+    const permission = await Notifications.getPermissionsAsync();
+    const status = toPermissionStatus(permission.status);
+    const canAsk = permission.canAskAgain !== false;
+    store.setPermissionState(status, canAsk);
 
-      // The explicit toggle path passes `requestPermission: false`: the user's intent is
-      // already known and asking here would re-open a dialog the OS may refuse to show.
-      if (existingStatus !== 'granted' && requestPermission) {
+    if (status !== 'granted') {
+      const issue: NotificationReadinessIssue =
+        status === 'undetermined' && canAsk ? 'permission-askable' : 'permission-blocked';
+      store.setNotificationsEnabled(false);
+      store.setActivationIssue(issue);
+      return { ready: false, issue, permissionStatus: status, canAskAgain: canAsk };
+    }
+
+    if (supportsNotificationChannels()) {
+      if (Notifications.getNotificationChannelAsync) {
+        let channel = await Notifications.getNotificationChannelAsync(NOTIFICATION_CHANNEL_ID);
+        if (!channel) {
+          await ensureNotificationChannel(Notifications);
+          channel = await Notifications.getNotificationChannelAsync(NOTIFICATION_CHANNEL_ID);
+        }
+        if (!channel) {
+          return blocked('query-failed', status, canAsk);
+        }
+        if (isChannelDisabled(Notifications, channel)) {
+          return blocked('channel-off', status, canAsk);
+        }
+      } else {
+        // Older native modules cannot read channels; still make sure the default exists.
         await ensureNotificationChannel(Notifications);
-        const { status, canAskAgain } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-        const store = useNotificationStore.getState();
-        store.setPermissionState(toPermissionStatus(status), canAskAgain !== false);
-        // The dialog was shown: whatever the answer, the user has been asked (#1053).
-        store.markAsked();
       }
+    }
+
+    const alertsExplicitlyOff = Platform.OS === 'ios'
+      && permission.ios?.allowsAlert === false;
+    if (alertsExplicitlyOff) {
+      return blocked('alerts-off', status, canAsk);
+    }
+
+    store.setActivationIssue(null);
+    return { ready: true, issue: null, permissionStatus: status, canAskAgain: canAsk };
+  } catch (err) {
+    // A failed query is not a revocation: keep the previous active state and report an
+    // error the customer can retry instead of sending them to the wrong phone setting.
+    // eslint-disable-next-line no-console
+    console.error('[PushNotifications] Delivery inspection failed', err);
+    captureError(err, { screen: 'usePushNotifications', action: 'inspect' });
+    store.setActivationIssue('query-failed');
+    return {
+      ready: false,
+      issue: 'query-failed',
+      permissionStatus,
+      canAskAgain,
+    };
+  }
+}
+
+/**
+ * The shared activation path. It inspects the phone first, asks for permission only when
+ * the customer requested it, and registers a token only once the OS can deliver alerts.
+ * A blocked channel, disabled iOS alerts and a denied permission never touch the backend.
+ */
+async function activatePushNotifications(
+  allowPermissionRequest: boolean,
+): Promise<PushActivationResult> {
+  let readiness = await inspectNotificationReadiness();
+
+  if (!readiness.ready && readiness.issue === 'permission-askable' && allowPermissionRequest) {
+    try {
+      const Notifications = loadNotifications();
+      await ensureNotificationChannel(Notifications);
+      const { status, canAskAgain } = await Notifications.requestPermissionsAsync();
+      const permissionStatus = toPermissionStatus(status);
+      useNotificationStore.getState().setPermissionState(
+        permissionStatus,
+        canAskAgain !== false,
+      );
+
+      if (permissionStatus !== 'granted') {
+        readiness = {
+          ready: false,
+          issue: 'permission-blocked',
+          permissionStatus,
+          canAskAgain: canAskAgain !== false,
+        };
+        useNotificationStore.getState().setNotificationsEnabled(false);
+        useNotificationStore.getState().setActivationIssue('permission-blocked');
+        return { ok: false, issue: 'permission-blocked' };
+      }
+
+      readiness = await inspectNotificationReadiness();
     } catch (err) {
       // eslint-disable-next-line no-console
-      console.error('[PushNotifications] Permission query failed', err);
-      captureError(err, { screen: 'usePushNotifications', action: 'register' });
-      setNotificationsEnabled(false);
-      return { ok: false, reason: 'permission' };
+      console.error('[PushNotifications] Permission request failed', err);
+      captureError(err, { screen: 'usePushNotifications', action: 'requestPermission' });
+      useNotificationStore.getState().setActivationIssue('query-failed');
+      return { ok: false, issue: 'query-failed' };
     }
+  }
 
-    if (finalStatus !== 'granted') {
-      // eslint-disable-next-line no-console
-      console.warn('[PushNotifications] Registration skipped — permission not granted', finalStatus);
-      captureError(new Error('Push registration skipped — permission not granted'), { screen: 'usePushNotifications', action: 'register' });
-      return { ok: false, reason: 'permission' };
-    }
+  if (!readiness.ready) {
+    const issue = readiness.issue ?? 'query-failed';
+    useNotificationStore.getState().setActivationIssue(issue);
+    return { ok: false, issue };
+  }
 
+  if (readiness.permissionStatus !== 'granted') {
+    useNotificationStore.getState().setActivationIssue('permission-blocked');
+    return { ok: false, issue: 'permission-blocked' };
+  }
+
+  try {
+    const Notifications = loadNotifications();
     const tokenData = await Notifications.getExpoPushTokenAsync();
     const token = tokenData.data;
     const deviceName = Platform.OS === 'ios' ? 'iOS' : 'Android';
@@ -195,168 +254,85 @@ export async function registerPushNotificationsAsync(
     try {
       await apiRegister(token, deviceName);
     } catch (err) {
-      // Only the backend call is marked 'api': everything thrown before it is a
+      // Only the backend call is a registration failure: everything thrown before it is a
       // local/native failure, which the UI words differently.
       // eslint-disable-next-line no-console
       console.error('[PushNotifications] Registration failed', err);
       captureError(err, { screen: 'usePushNotifications', action: 'register' });
-      setNotificationsEnabled(false);
-      return { ok: false, reason: 'api' };
+      useNotificationStore.getState().setNotificationsEnabled(false);
+      useNotificationStore.getState().setActivationIssue('registration-failed');
+      return { ok: false, issue: 'registration-failed' };
     }
 
-    setExpoPushToken(token);
-    setNotificationsEnabled(true);
+    const store = useNotificationStore.getState();
+    store.setExpoPushToken(token);
+    store.setNotificationsEnabled(true);
+    store.setActivationIssue(null);
     return { ok: true };
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[PushNotifications] Registration failed', err);
     captureError(err, { screen: 'usePushNotifications', action: 'register' });
-    setNotificationsEnabled(false);
-    return { ok: false, reason: 'unknown' };
+    useNotificationStore.getState().setNotificationsEnabled(false);
+    useNotificationStore.getState().setActivationIssue('registration-failed');
+    return { ok: false, issue: 'registration-failed' };
   }
 }
 
-let permissionFlowInFlight: Promise<PushRegistrationResult> | null = null;
+let activationInFlight: {
+  allowPermissionRequest: boolean;
+  promise: Promise<PushActivationResult>;
+} | null = null;
 
-/**
- * The single entry point for "may we notify this user?" — used by the post-login prompt
- * and the Profile toggle, never by an individual auth screen.
- *
- * Rules, in order:
- * 1. only a physical device on a platform with push support is asked anything;
- * 2. the OS status is read first — `granted` registers without a dialog,
- *    `undetermined` asks, `denied` never asks again;
- * 3. the dialog is shown at most once per user, tracked by `hasPromptedForPermission`
- *    (persisted), so the common "re-open the app" case stays silent;
- * 4. the Android channel exists before the dialog, because Android 13+ renders the
- *    notification permission prompt as part of it.
- *
- * Concurrent callers share the in-flight promise: the login hook and a tapping user must
- * not open the dialog twice.
- */
-export function requestNotificationPermissionAndRegister(): Promise<PushRegistrationResult> {
-  if (permissionFlowInFlight) {
-    return permissionFlowInFlight;
+function runActivation(allowPermissionRequest: boolean): Promise<PushActivationResult> {
+  if (activationInFlight) {
+    if (!allowPermissionRequest || activationInFlight.allowPermissionRequest) {
+      return activationInFlight.promise;
+    }
+    // A background check must not swallow the customer's explicit request to ask the OS.
+    return activationInFlight.promise.then(() => runActivation(allowPermissionRequest));
   }
 
-  permissionFlowInFlight = (async (): Promise<PushRegistrationResult> => {
-    const store = useNotificationStore.getState();
-    const { setExpoPushToken, setNotificationsEnabled, setLastPermissionError } = store;
-    // A fresh attempt: the banner from a previous attempt must not linger.
-    setLastPermissionError(null);
+  const promise = activatePushNotifications(allowPermissionRequest);
+  activationInFlight = { allowPermissionRequest, promise };
+  const clear = () => {
+    if (activationInFlight?.promise === promise) activationInFlight = null;
+  };
+  promise.then(clear, clear);
+  return promise;
+}
 
-    let snapshot: PermissionSnapshot | null;
-    try {
-      snapshot = await refreshPermissionState();
-    } catch (err) {
-      // A permission query that throws is still a permission problem for the user.
-      // eslint-disable-next-line no-console
-      console.error('[PushNotifications] Permission query failed', err);
-      captureError(err, { screen: 'usePushNotifications', action: 'requestPermission' });
-      setNotificationsEnabled(false);
-      setLastPermissionError('permission');
-      return { ok: false, reason: 'permission' };
-    }
+/**
+ * Activates notifications from an explicit customer action. The OS dialog is only opened
+ * when the permission can still be asked; all other blockers return their cause.
+ */
+export function requestNotificationPermissionAndRegister(
+  options: { allowPermissionRequest?: boolean } = {},
+): Promise<PushActivationResult> {
+  return runActivation(options.allowPermissionRequest ?? true);
+}
 
-    if (snapshot === null) {
-      // Not a physical device / Expo Go on Android: report it exactly like the
-      // registration does, and leave the prompt answer alone so a dev build still asks.
-      const unavailable = await registerPushNotificationsAsync(
-        setExpoPushToken,
-        setNotificationsEnabled,
-        { requestPermission: false },
-      );
-      if (!unavailable.ok) setLastPermissionError(unavailable.reason);
-      return unavailable;
-    }
+/**
+ * Re-reads the phone and makes the registration true when it is safe to do so. It never
+ * opens a permission dialog: that belongs to an explicit activation action. A healthy,
+ * already-registered device therefore costs only the local OS checks.
+ */
+export async function syncNotificationActivation(): Promise<PushActivationResult> {
+  if (activationInFlight) {
+    return activationInFlight.promise;
+  }
 
-    if (snapshot.status === 'granted') {
-      // Nothing to ask: register straight away. The channel is created here too — a user
-      // who allowed notifications in the system settings never passed the dialog and
-      // would otherwise have no `default` channel for the backend pushes (#1053).
-      try {
-        await ensureNotificationChannel(loadNotifications());
-      } catch (err) {
-        // A missing channel degrades delivery; it must not block the registration.
-        captureError(err, { screen: 'usePushNotifications', action: 'ensureChannel' });
-      }
-      const registered = await registerPushNotificationsAsync(
-        setExpoPushToken,
-        setNotificationsEnabled,
-        { requestPermission: false },
-      );
-      if (!registered.ok) setLastPermissionError(registered.reason);
-      return registered;
-    }
+  const readiness = await inspectNotificationReadiness();
+  if (!readiness.ready) {
+    return { ok: false, issue: readiness.issue ?? 'query-failed' };
+  }
 
-    const { hasPromptedForPermission, canAskForPermission } = useNotificationStore.getState();
+  const store = useNotificationStore.getState();
+  if (store.notificationsEnabled && store.expoPushToken) {
+    return { ok: true };
+  }
 
-    if (snapshot.status === 'denied') {
-      // The dialog is answerable exactly once on iOS and after two dismissals on
-      // Android; a second request is a silent no-op that would look like a bug.
-      if (!hasPromptedForPermission) {
-        useNotificationStore.getState().setHasPromptedForPermission(true);
-      }
-      setNotificationsEnabled(false);
-      return { ok: false, reason: 'permission' };
-    }
-
-    if (hasPromptedForPermission || !canAskForPermission) {
-      setNotificationsEnabled(false);
-      return { ok: false, reason: 'permission' };
-    }
-
-    try {
-      const Notifications = loadNotifications();
-      await ensureNotificationChannel(Notifications);
-      const { status, canAskAgain } = await Notifications.requestPermissionsAsync();
-      const store = useNotificationStore.getState();
-      store.setPermissionState(toPermissionStatus(status), canAskAgain !== false);
-      // Answering the dialog (either way) is the "asked once" event.
-      store.markAsked();
-
-      if (status !== 'granted') {
-        // eslint-disable-next-line no-console
-        console.warn('[PushNotifications] Permission not granted', status);
-        captureError(new Error('Push registration skipped — permission not granted'), { screen: 'usePushNotifications', action: 'requestPermission' });
-        setNotificationsEnabled(false);
-        return { ok: false, reason: 'permission' };
-      }
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error('[PushNotifications] Permission request failed', err);
-      captureError(err, { screen: 'usePushNotifications', action: 'requestPermission' });
-      setNotificationsEnabled(false);
-      setLastPermissionError('permission');
-      return { ok: false, reason: 'permission' };
-    }
-
-    // The permission is granted now, so the token can be registered without re-asking.
-    // `hasPromptedForPermission` was recorded from what the user saw, not from `status`
-    // alone — and the backend call has to run either way so the device is subscribed.
-    const registered = await registerPushNotificationsAsync(
-      setExpoPushToken,
-      setNotificationsEnabled,
-      { requestPermission: false },
-    );
-
-    if (!registered.ok && registered.reason === 'permission') {
-      // Permission was granted a moment ago, so a "permission" failure here can only be
-      // the native query failing mid-flight: say so rather than blaming the user.
-      setLastPermissionError('unknown');
-      return { ok: false, reason: 'unknown' };
-    }
-
-    if (!registered.ok) {
-      setLastPermissionError(registered.reason);
-    }
-
-    return registered;
-  })();
-
-  return permissionFlowInFlight.finally(() => {
-    permissionFlowInFlight = null;
-  });
+  return runActivation(false);
 }
 
 /** Opens the OS notification settings for this app (the only fix once "don't ask again"). */
@@ -392,80 +368,59 @@ export async function unregisterPushNotificationsAsync(
 export const usePushNotifications = () => {
   const [isRegistering, setIsRegistering] = useState(false);
   const [isUnregistering, setIsUnregistering] = useState(false);
-  const [pushNotificationsError, setPushNotificationsError] =
-    useState<PushNotificationsError | null>(null);
+  const [unregisterFailed, setUnregisterFailed] = useState(false);
 
   const expoPushToken = useNotificationStore((s) => s.expoPushToken);
   const notificationsEnabled = useNotificationStore((s) => s.notificationsEnabled);
   const pushPermissionStatus = useNotificationStore((s) => s.pushPermissionStatus);
   const canAskForPermission = useNotificationStore((s) => s.canAskForPermission);
+  const activationIssue = useNotificationStore((s) => s.activationIssue);
   const setExpoPushToken = useNotificationStore((s) => s.setExpoPushToken);
   const setNotificationsEnabled = useNotificationStore((s) => s.setNotificationsEnabled);
   const clearNotificationState = useNotificationStore((s) => s.clearNotificationState);
 
   const registerPushNotifications = useCallback(async () => {
     setIsRegistering(true);
-    setPushNotificationsError(null);
+    setUnregisterFailed(false);
     try {
-      const result = await registerPushNotificationsAsync(setExpoPushToken, setNotificationsEnabled);
-      if (!result.ok) setPushNotificationsError(result.reason);
-      return result;
+      return await requestNotificationPermissionAndRegister({
+        allowPermissionRequest: true,
+      });
     } finally {
       setIsRegistering(false);
     }
-  }, [setExpoPushToken, setNotificationsEnabled]);
+  }, []);
 
   /**
-   * Re-reads the OS permission so the Profile toggle cannot claim ON while the system
-   * blocks notifications. `ProfileScreen` runs it on mount, since the user may have
-   * changed the permission in the system settings while the app was backgrounded.
-   *
-   * When the permission is granted but this device is not active, nothing on it is
-   * subscribed, so the registration runs once to make the state truthful (#1053).
+   * Re-reads the phone. It runs on Profile mount and whenever the app returns from the
+   * background, so a permission or channel changed in the phone settings is reflected
+   * without a relaunch. When the phone is ready but this device is not registered, the
+   * activation path completes; otherwise it only reports the cause.
    */
   const syncPermissionState = useCallback(async () => {
-    let snapshot: PermissionSnapshot | null = null;
-    try {
-      snapshot = await refreshPermissionState();
-    } catch (err) {
-      // Keep whatever the store already believes: a failed query is not a revocation.
-      captureError(err, { screen: 'usePushNotifications', action: 'syncPermission' });
-      return;
-    }
+    return syncNotificationActivation();
+  }, []);
 
-    if (snapshot === null) return;
-
-    if (snapshot.status !== 'granted') {
-      // Without the OS permission no token can work, so the toggle must read OFF even
-      // while the backend still holds a registration for this device.
-      const store = useNotificationStore.getState();
-      if (store.notificationsEnabled || store.expoPushToken) {
-        store.setNotificationsEnabled(false);
+  useEffect(() => {
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && previousState !== 'active') {
+        void syncPermissionState();
       }
-      return;
-    }
-
-    // A native grant recorded outside the app (the OS dialog answered elsewhere, the
-    // permission re-enabled in the settings) is the user's answer too. Without recording
-    // it the rationale came back on the next launch for a user who had said yes.
-    useNotificationStore.getState().markAsked();
-
-    // A stored token is not a live subscription: the push token dies with the process and
-    // the backend registration behind it is only as good as this device's subscription.
-    // Registering again is the only way a relaunch (or a re-enabled permission) ends with
-    // the device actually receiving alerts, which is what the activation message reports.
-    await registerPushNotifications();
-  }, [registerPushNotifications]);
+      previousState = nextState;
+    });
+    return () => subscription.remove();
+  }, [syncPermissionState]);
 
   const unregisterPushNotifications = useCallback(async () => {
     setIsUnregistering(true);
-    setPushNotificationsError(null);
+    setUnregisterFailed(false);
     try {
       const result = await unregisterPushNotificationsAsync(expoPushToken, clearNotificationState);
       if (!result.ok) {
         // The local state was cleared anyway, so the toggle would read OFF while
         // the server still has the token; say so instead of failing silently.
-        setPushNotificationsError('unregister');
+        setUnregisterFailed(true);
         setNotificationsEnabled(true);
         setExpoPushToken(expoPushToken ?? '');
       }
@@ -475,21 +430,21 @@ export const usePushNotifications = () => {
     }
   }, [expoPushToken, clearNotificationState, setNotificationsEnabled, setExpoPushToken]);
 
-  const clearPushNotificationsError = useCallback(() => {
-    setPushNotificationsError(null);
+  const clearUnregisterFailure = useCallback(() => {
+    setUnregisterFailed(false);
   }, []);
 
   return {
     notificationsEnabled,
     pushPermissionStatus,
     canAskForPermission,
+    activationIssue,
     isRegistering,
     isUnregistering,
-    pushNotificationsError,
+    unregisterFailed,
     registerPushNotifications,
     unregisterPushNotifications,
-    retryPushNotificationsRegistration: registerPushNotifications,
     syncPermissionState,
-    clearPushNotificationsError,
+    clearUnregisterFailure,
   };
 };

@@ -22,7 +22,7 @@ authenticator enrolment API from the spec.
 | `support/cells.js` | PIN keypad (`pin-key-<digit>`), `passDevicePin`, `appears`/`exists`, "is the app up", sign-out |
 | `support/biometrics.js` | `offerFingerprint` (the emulator's sensor) and `declineBiometricOffer` |
 | `support/accounts.js` | Seeded account, PINs, the registration profile and a fresh e-mail per run |
-| `support/notificationPrompt.js` | Answers the post-login notification prompt if it is showing |
+| `support/notificationPrompt.js` | Continues past the post-login notification gate if it is showing |
 | `support/urls.js` | Start URLs and the restart helpers |
 | `artifacts/` | Detox's failure screenshots and logs (git-ignored) |
 

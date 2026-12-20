@@ -8,7 +8,7 @@ import {
   waitForApp,
   waitForKeypad,
 } from '../support/cells';
-import { dismissNotificationRationale } from '../support/notificationPrompt';
+import { dismissNotificationGate } from '../support/notificationPrompt';
 import { openAtLogin, relaunchApp, restartAndWaitFor, stopApp } from '../support/urls';
 
 /**
@@ -117,7 +117,7 @@ describe('Login', () => {
     await declineBiometricOffer();
 
     await waitForApp(60000);
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
 
     // The seeded account already has a name: nothing to onboard.
     await expect(element(by.id('onboarding-first-name'))).not.toExist();
@@ -125,7 +125,7 @@ describe('Login', () => {
 
   it('asks for the PIN after a restart, not for credentials', async () => {
     await restartAndWaitFor('pin-key-1');
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
 
     // The session survives the process (never the Login screen), and the lock it opens on
     // is this device's: entering the PIN, because the PIN already exists on it.
@@ -154,7 +154,7 @@ describe('Login', () => {
   });
 
   it('signing out returns to the Login screen', async () => {
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
     await signOutThroughProfile();
 
     // The signed-out tree replaces the session one, with no lock screen in front of it:

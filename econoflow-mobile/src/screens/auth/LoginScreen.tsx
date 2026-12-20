@@ -61,9 +61,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
       try {
         const userResponse = await getCurrentUser();
         setUser(userResponse.data);
-        // The notification permission is requested once by the post-login screen
-        // (useNotificationPermissionPrompt), not here: asking while this screen
-        // unmounts, with the biometric gate opening at the same time, swallowed the
+        // Notifications belong to the final post-login gate, not here: asking while this
+        // screen unmounts, with the biometric gate opening at the same time, swallowed the
         // Android 13+ dialog entirely (#1053).
         if (userResponse.data.languageCode) {
           const lang = userResponse.data.languageCode.startsWith('pt') ? 'pt' : 'en';

@@ -21,7 +21,8 @@ import { usePinStore } from '../../store/pinStore';
 import { useLockStore } from '../../store/lockStore';
 import { useProjectStore } from '../../store/projectStore';
 import { useNotificationStore } from '../../store/notificationStore';
-import { usePushNotifications, requestNotificationPermissionAndRegister, openNotificationSettings } from '../../hooks/usePushNotifications';
+import type { NotificationIssue } from '../../store/notificationStore';
+import { usePushNotifications, openNotificationSettings } from '../../hooks/usePushNotifications';
 import { useAppTheme } from '../../theme/useAppTheme';
 import { GlassScreen } from '../../components/common/GlassScreen';
 import { GlassCard } from '../../components/common/GlassCard';
@@ -31,6 +32,9 @@ import { SECURITY_PAGE_URL } from '../../utils/legalLinks';
 import { getAppVersionInfo } from '../../utils/appVersion';
 
 type Props = NativeStackScreenProps<ProfileStackParamList, 'Profile'>;
+
+const isPhoneSettingsIssue = (issue: NotificationIssue | null): boolean =>
+  issue === 'permission-blocked' || issue === 'channel-off' || issue === 'alerts-off';
 
 interface SettingRowProps {
   icon: string;
@@ -219,27 +223,17 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const queryClient = useQueryClient();
   const {
     notificationsEnabled,
-    pushPermissionStatus,
-    canAskForPermission,
+    activationIssue,
     isRegistering,
     isUnregistering,
-    pushNotificationsError,
+    unregisterFailed,
     unregisterPushNotifications,
-    retryPushNotificationsRegistration,
     syncPermissionState,
-    clearPushNotificationsError,
+    registerPushNotifications,
+    clearUnregisterFailure,
   } = usePushNotifications();
 
   const isTogglingNotifications = isRegistering || isUnregistering;
-
-  // A failure from the shared flow (post-login prompt or the toggle) is stored next to
-  // the permission state, so both entry points explain themselves through one banner.
-  const lastPermissionError = useNotificationStore((s) => s.lastPermissionError);
-  const clearLastPermissionError = useNotificationStore((s) => s.setLastPermissionError);
-  // A declined OS prompt is an answer, not an error: the guidance row below explains the
-  // way forward, and a "try again" banner would just re-ask a dialog the OS will ignore.
-  const effectiveNotificationsError =
-    pushNotificationsError ?? (lastPermissionError === 'permission' ? null : lastPermissionError);
 
   // The toggle must not claim ON while the OS blocks notifications: re-read the
   // permission on mount, since the user may have changed it in the system settings
@@ -272,23 +266,21 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
   const handleToggleNotifications = (next: boolean) => {
     if (isTogglingNotifications) return;
     // Turning it off is immediate; turning it on is an explicit request, so it goes
-    // through the shared flow: the OS dialog is asked at most once and the Android
-    // channel exists before it. A failure is surfaced by the flow through the banner
-    // above; a decline is an answer, not an error, and is explained by the guidance.
+    // through the shared flow: the OS dialog is asked only when it can still be shown,
+    // and the Android channel exists before it. A failure is surfaced through the banner
+    // above; a decline becomes the matching settings guidance instead of an error.
     if (!next) {
       unregisterPushNotifications();
       return;
     }
-    void requestNotificationPermissionAndRegister();
+    // The phone settings are the only fix for these causes. Sending the customer there is
+    // the activation action; trying to register first would falsely report success.
+    if (isPhoneSettingsIssue(activationIssue)) {
+      openNotificationSettings();
+      return;
+    }
+    void registerPushNotifications();
   };
-
-  // Retrying a rejected registration is meaningful; retrying a failed disable is not,
-  // so the banner only offers that action for the permission/device/network cases.
-  // Guarded like the row itself: a fast double-tap must not start two registrations.
-  const notificationsErrorRetry =
-    effectiveNotificationsError && effectiveNotificationsError !== 'unregister' && !isTogglingNotifications
-      ? retryPushNotificationsRegistration
-      : undefined;
 
   // One tap on the biometric row, its label or its switch. The hook owns the
   // hardware/enrollment checks and joins taps that arrive together, so a double tap
@@ -318,33 +310,46 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
     }
   })();
 
-  // The OS will not show the dialog again, so the only remaining fix is the system
-  // settings — unless the permission has since been granted there.
-  const showPermissionGuidance =
-    canAskForPermission === false && pushPermissionStatus !== 'granted';
+  const showPermissionGuidance = isPhoneSettingsIssue(activationIssue);
 
-  // Each failure gets its own wording: "try again later" is useless advice when the
-  // OS has blocked the permission or the device cannot receive notifications at all.
-  // A blocked permission gets the settings row below instead — showing the "try again"
-  // banner with the same advice next to it would be two copies of one sentence.
+  const permissionGuidanceMessage = (() => {
+    switch (activationIssue) {
+      case 'channel-off':
+        return t('NotificationsActivationChannelGuidance');
+      case 'alerts-off':
+        return t('NotificationsActivationAlertsGuidance');
+      case 'permission-blocked':
+      default:
+        return t('NotificationsPermissionBlockedGuidance');
+    }
+  })();
+
+  // A failed disable gets its own wording; every activation failure names its cause so
+  // "try again later" is never the only advice for a setting the customer can change.
   const notificationsErrorMessage = (() => {
     if (showPermissionGuidance) return undefined;
-    switch (effectiveNotificationsError) {
-      case 'permission':
-        return t('NotificationsPermissionBlockedMessage') ?? 'Notifications are blocked for EconoFlow. Allow them in your device settings and try again.';
+    if (unregisterFailed) {
+      return t('NotificationsDisableFailedMessage');
+    }
+    switch (activationIssue) {
+      case 'registration-failed':
+        return t('NotificationsEnableFailedMessage');
+      case 'query-failed':
+        return t('NotificationsActivationCheckFailedGuidance');
       case 'device':
-        return t('NotificationsRequirePhysicalDeviceMessage') ?? 'Notifications need a physical device — this simulator cannot receive them.';
+        return t('NotificationsRequirePhysicalDeviceMessage');
       case 'unavailable':
-        return t('NotificationsUnavailableExpoGoMessage') ?? 'Push notifications are not available in Expo Go on Android. Use a development build.';
-      case 'unregister':
-        return t('NotificationsDisableFailedMessage') ?? 'Couldn\'t turn off notifications. Please try again later.';
-      case 'api':
-      case 'unknown':
-        return t('NotificationsEnableFailedMessage') ?? 'Couldn\'t enable notifications. Please try again later.';
+        return t('NotificationsUnavailableExpoGoMessage');
       default:
         return undefined;
     }
   })();
+
+  const notificationsErrorRetry =
+    (activationIssue === 'registration-failed' || activationIssue === 'query-failed')
+    && !isTogglingNotifications
+      ? () => { void registerPushNotifications(); }
+      : undefined;
 
   // The support period and the Annex II instructions are published once, on
   // the site, so every delivery mode shows the same wording.
@@ -438,8 +443,8 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
           visible={!!notificationsErrorMessage}
           message={notificationsErrorMessage}
           onDismiss={() => {
-            clearPushNotificationsError();
-            clearLastPermissionError(null);
+            clearUnregisterFailure();
+            useNotificationStore.getState().setActivationIssue(null);
           }}
           onRetry={notificationsErrorRetry}
         />
@@ -460,7 +465,7 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
         {showPermissionGuidance && (
           <View testID="notifications-permission-guidance" style={styles.guidance}>
             <Text style={[styles.guidanceText, { color: colors.error }]}>
-              {t('NotificationsPermissionBlockedGuidance')}
+              {permissionGuidanceMessage}
             </Text>
             <TouchableOpacity
               onPress={openNotificationSettings}

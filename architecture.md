@@ -868,13 +868,13 @@ Crash reporting and performance tracking: `@sentry/react-native` (~7.11.0). All 
 | User identity | `setUserContext(id)` on login, `onRehydrateStorage` on cold start, `clearUserContext` on logout — ID only, no PII |
 | Component tree on crash | `attachViewHierarchy: true` — structure only, no field values |
 | CPU profiles | `profilesSampleRate: 0.1` — 10 % of sampled traces carry a Hermes CPU profile |
-| Push notification registration errors | `captureError(err, { screen: 'usePushNotifications', action: 'register' })` — API call failure |
-| Push notification permission errors | `captureError(err, { screen: 'usePushNotifications', action: 'requestPermission' \| 'syncPermission' \| 'ensureChannel' })` — OS permission query/request, channel or state-sync failure |
-| Notification permission bootstrap errors | `captureError(err, { screen: 'NotificationPermissionPrompt', action: 'bootstrap' \| 'request' })` — unexpected throw out of the post-login flow |
-| Notification store rehydration errors | `captureError(err, { screen: 'notificationStore', action: 'rehydrate' })` — SecureStore read failure (the store still marks itself hydrated) |
+| Push notification delivery inspection errors | `captureError(err, { screen: 'usePushNotifications', action: 'inspect' })` — OS permission, Android channel or iOS alert check failed |
+| Push notification registration errors | `captureError(err, { screen: 'usePushNotifications', action: 'register' })` — token retrieval or API call failure |
+| Push notification permission request errors | `captureError(err, { screen: 'usePushNotifications', action: 'requestPermission' })` — the explicit OS request threw |
+| Notification gate errors | `captureError(err, { screen: 'NotificationActivationGate', action: 'sync' \| 'activate' })` — unexpected throw out of the post-login gate |
+| Notification store rehydration errors | `captureError(err, { screen: 'notificationStore', action: 'rehydrate' })` — SecureStore read failure |
 | Push notification unregistration errors | `captureError(err, { screen: 'usePushNotifications', action: 'unregister' })` — API call failure |
-| Push registration skipped (emulator) | `addBreadcrumb('Push registration skipped — not a physical device', 'debug')` — no error event, only breadcrumb |
-| Push registration skipped (permission denied) | `addBreadcrumb('Push registration skipped — permission not granted', 'debug', { status })` — no error event, only breadcrumb |
+| Opening notification settings errors | `captureError(err, { screen: 'usePushNotifications', action: 'openSettings' })` — `Linking.openSettings()` failed |
 
 **Privacy constraints enforced at the SDK level:**
 - `attachScreenshot: false` — screenshots are explicitly disabled (would expose financial data)
