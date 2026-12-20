@@ -1,7 +1,6 @@
 // All imports first — Jest hoists jest.mock() calls before any imports at
 // runtime regardless of their position in source, so this ordering is safe.
 import { useAuthStore } from '../authStore';
-import { useNotificationStore } from '../notificationStore';
 import { hydrateBiometricStore } from '../biometricStore';
 import { hydratePinStore } from '../pinStore';
 import { setUserContext, clearUserContext } from '../../monitoring/sentry';
@@ -124,13 +123,6 @@ describe('authStore – Sentry user context integration', () => {
       expect(useAuthStore.getState().user).toEqual(mockUser);
     });
 
-    it('binds the notification prompt answer to the signed-in user (#1053)', () => {
-      useNotificationStore.setState({ currentUserKey: 'previous-user' });
-      useAuthStore.getState().setUser(mockUser);
-
-      expect(useNotificationStore.getState().currentUserKey).toBe('user-abc-123');
-    });
-
     // #1052: the rehydration only runs on a relaunch. On the first sign-in of an app run
     // the lock stores were still on their defaults, so the gate saw "no PIN" and lost the
     // PIN the user had (and everything the previous session stored).
@@ -144,15 +136,6 @@ describe('authStore – Sentry user context integration', () => {
       expect(mockHydrateBiometricStore).toHaveBeenCalled();
     });
 
-    it('forgets a previous user\u2019s notification answer on a different account (#1053)', () => {
-      // A second account on the same device must get its own rationale and OS prompt
-      // instead of inheriting the first user's silence.
-      useNotificationStore.setState({ currentUserKey: 'previous-user', hasPromptedForPermission: true });
-
-      useAuthStore.getState().setUser(mockUser);
-
-      expect(useNotificationStore.getState().hasPromptedForPermission).toBe(false);
-    });
   });
 
   // ── clearAuth ────────────────────────────────────────────────────────────────
@@ -199,21 +182,6 @@ describe('authStore – Sentry user context integration', () => {
       const rehydrate = getRehydrationCallback();
       rehydrate({ ...useAuthStore.getState(), user: null });
       expect(setUserContext).not.toHaveBeenCalled();
-    });
-
-    it('binds the notification answer to the rehydrated user (#1053)', () => {
-      // A relaunch is not a login: `setUser` is never called, so the rehydration is the
-      // only place where the notification store learns which account it answered for
-      // before the post-login prompt mounts.
-      useNotificationStore.setState({ currentUserKey: null, hasPromptedForPermission: false });
-
-      getRehydrationCallback()({
-        ...useAuthStore.getState(),
-        user: { ...mockUser, id: 'uid-relaunch' },
-        isAuthenticated: true,
-      });
-
-      expect(useNotificationStore.getState().currentUserKey).toBe('uid-relaunch');
     });
 
     it('reads the biometric setting on relaunch, so enrollment is not offered again (#1052)', () => {

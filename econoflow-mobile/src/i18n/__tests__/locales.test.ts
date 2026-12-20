@@ -263,6 +263,16 @@ describe('i18n notification permission keys (#1053)', () => {
     'NotificationsPermissionNotNow',
     'NotificationsPermissionDeniedGuidance',
     'NotificationsPermissionOpenSettings',
+    'NotificationsActivationChecking',
+    'NotificationsActivationChannelTitle',
+    'NotificationsActivationChannelGuidance',
+    'NotificationsActivationAlertsTitle',
+    'NotificationsActivationAlertsGuidance',
+    'NotificationsActivationCheckFailedTitle',
+    'NotificationsActivationCheckFailedGuidance',
+    'NotificationsActivationRegistrationFailedTitle',
+    'NotificationsActivationUnavailableTitle',
+    'NotificationsActivationSkip',
   ];
 
   permissionKeys.forEach((key) => {

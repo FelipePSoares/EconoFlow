@@ -8,7 +8,7 @@ import {
 } from '../support/accounts';
 import { passDevicePin, typePin, waitForApp, waitForKeypad } from '../support/cells';
 import { declineBiometricOffer } from '../support/biometrics';
-import { dismissNotificationRationale } from '../support/notificationPrompt';
+import { dismissNotificationGate } from '../support/notificationPrompt';
 import { openAtLogin, stopApp } from '../support/urls';
 
 /**
@@ -32,7 +32,7 @@ describe('Registration', () => {
     // the previous case's session left behind.
     await stopApp();
     await openAtLogin();
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
   });
 
   it('starts on the Login screen, with no session to restore', async () => {
@@ -102,7 +102,7 @@ describe('Registration', () => {
     await element(by.id('onboarding-submit')).tap();
 
     await waitForApp(60000);
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
 
     // Onboarding ends in the new-project flow: a brand new account has no project, and the
     // app asks for the first one instead of showing an empty overview.

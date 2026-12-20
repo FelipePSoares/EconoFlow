@@ -9,7 +9,7 @@ import {
   waitForApp,
   waitForKeypad,
 } from '../support/cells';
-import { dismissNotificationRationale } from '../support/notificationPrompt';
+import { dismissNotificationGate } from '../support/notificationPrompt';
 import { openAtLogin, restartApp, stopApp, traceStep, waitVisible } from '../support/urls';
 
 /**
@@ -40,7 +40,7 @@ describe('Biometric unlock', () => {
   beforeEach(async () => {
     await stopApp();
     await openAtLogin();
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
   });
 
   it('signs in and reaches the PIN of this device', async () => {
@@ -71,7 +71,7 @@ describe('Biometric unlock', () => {
     }
 
     await waitForApp(60000);
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
     await expect(element(by.id('pin-key-1'))).not.toExist();
   });
 
@@ -92,7 +92,7 @@ describe('Biometric unlock', () => {
     // `MainNavigator` mounts the prompt, which reads the OS permission and then covers the
     // bottom of the screen — the tab bar is behind it, and Detox's `toBeVisible` needs 75% of
     // a view on screen, so `tab-overview` cannot match while the card is up.
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
 
     await waitVisible(TAB_OVERVIEW, 45000);
     traceStep('overview visible');
@@ -107,7 +107,7 @@ describe('Biometric unlock', () => {
     await stopApp();
     await restartApp();
 
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
     await waitVisible(TAB_OVERVIEW, 45000);
     await expect(element(by.id('pin-key-1'))).not.toExist();
     await expect(element(by.text('Create App PIN'))).not.toExist();
@@ -119,7 +119,7 @@ describe('Biometric unlock', () => {
     // whichever shape this device gets. Declining it is what reaches the app.
     await declineBiometricOffer();
     await waitForApp(60000);
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
     await signOutThroughProfile();
 
     await expect(element(by.id('login-submit'))).toBeVisible();

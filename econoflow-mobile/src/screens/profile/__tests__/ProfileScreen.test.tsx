@@ -109,31 +109,55 @@ const mockRegisterPushNotifications = jest.fn();
 const mockUnregisterPushNotifications = jest.fn();
 const mockSyncPermissionState = jest.fn();
 const mockOpenNotificationSettings = jest.fn();
-const mockRequestNotificationPermissionAndRegister = jest.fn();
+const mockClearUnregisterFailure = jest.fn();
 
 jest.mock('../../../hooks/usePushNotifications', () => ({
   usePushNotifications: jest.fn(() => ({
     notificationsEnabled: false,
+    activationIssue: null,
+    isRegistering: false,
+    isUnregistering: false,
+    unregisterFailed: false,
     registerPushNotifications: mockRegisterPushNotifications,
     unregisterPushNotifications: mockUnregisterPushNotifications,
     syncPermissionState: mockSyncPermissionState,
+    clearUnregisterFailure: mockClearUnregisterFailure,
   })),
-  // #1053: turning the toggle on goes through the shared flow so the OS prompt is
-  // asked at most once and the Android channel exists before the dialog appears.
-  requestNotificationPermissionAndRegister: (...args: unknown[]) =>
-    mockRequestNotificationPermissionAndRegister(...args),
   openNotificationSettings: (...args: unknown[]) => mockOpenNotificationSettings(...args),
 }));
 
-jest.mock('../../../store/notificationStore', () => ({
-  useNotificationStore: jest.fn((selector?: (s: Record<string, unknown>) => unknown) => {
-    const state = {
-      lastPermissionError: null as string | null,
-      setLastPermissionError: jest.fn(),
-    };
-    return selector ? selector(state) : state;
-  }),
-}));
+jest.mock('../../../store/notificationStore', () => {
+  const setActivationIssue = jest.fn();
+  const state = {
+    activationIssue: null as string | null,
+    setActivationIssue,
+  };
+  const useNotificationStore = jest.fn((selector?: (s: typeof state) => unknown) =>
+    selector ? selector(state) : state,
+  );
+  (useNotificationStore as unknown as { getState: () => typeof state }).getState = () => state;
+  return { useNotificationStore };
+});
+
+const mockNotificationHook = (overrides: Record<string, unknown> = {}) => {
+  const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
+  usePushNotifications.mockReturnValue({
+    notificationsEnabled: false,
+    activationIssue: null,
+    isRegistering: false,
+    isUnregistering: false,
+    unregisterFailed: false,
+    registerPushNotifications: mockRegisterPushNotifications,
+    unregisterPushNotifications: mockUnregisterPushNotifications,
+    syncPermissionState: mockSyncPermissionState,
+    clearUnregisterFailure: mockClearUnregisterFailure,
+    ...overrides,
+  });
+};
+
+afterEach(() => {
+  mockNotificationHook();
+});
 
 const mockClearAuth = jest.fn();
 const mockClearProject = jest.fn();
@@ -381,9 +405,7 @@ describe('ProfileScreen – push notifications toggle', () => {
   beforeEach(() => {
     mockRegisterPushNotifications.mockReset();
     mockUnregisterPushNotifications.mockReset();
-    mockClearAuth.mockReset();
-    mockClearProject.mockReset();
-    mockQueryClientClear.mockReset();
+    mockOpenNotificationSettings.mockReset();
   });
 
   it('renders the push notifications toggle row', async () => {
@@ -391,28 +413,26 @@ describe('ProfileScreen – push notifications toggle', () => {
     expect(screen.getByTestId('row-PushNotifications')).toBeTruthy();
   });
 
-  it('goes through the shared permission flow when turned on (#1053)', async () => {
-    const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
-    usePushNotifications.mockReturnValue({
-      syncPermissionState: mockSyncPermissionState,
-      notificationsEnabled: false,
-      registerPushNotifications: mockRegisterPushNotifications,
-      unregisterPushNotifications: mockUnregisterPushNotifications,
-    });
+  it('runs the shared activation flow when turned on', async () => {
+    mockNotificationHook({ activationIssue: 'permission-askable' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(screen.getByTestId('row-PushNotifications'));
-    expect(mockRequestNotificationPermissionAndRegister).toHaveBeenCalled();
+    expect(mockRegisterPushNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the phone settings instead of registering when a channel blocks delivery', async () => {
+    mockNotificationHook({ activationIssue: 'channel-off' });
+
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+    fireEvent.press(screen.getByTestId('row-PushNotifications'));
+
+    expect(mockOpenNotificationSettings).toHaveBeenCalledTimes(1);
+    expect(mockRegisterPushNotifications).not.toHaveBeenCalled();
   });
 
   it('calls unregisterPushNotifications when toggled off', async () => {
-    const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
-    usePushNotifications.mockReturnValue({
-      syncPermissionState: mockSyncPermissionState,
-      notificationsEnabled: true,
-      registerPushNotifications: mockRegisterPushNotifications,
-      unregisterPushNotifications: mockUnregisterPushNotifications,
-    });
+    mockNotificationHook({ notificationsEnabled: true });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(screen.getByTestId('row-PushNotifications'));
@@ -427,16 +447,7 @@ describe('ProfileScreen – push notifications loading state', () => {
   });
 
   const mockHook = (overrides: Record<string, unknown>) => {
-    const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
-    usePushNotifications.mockReturnValue({
-      syncPermissionState: mockSyncPermissionState,
-      notificationsEnabled: false,
-      isRegistering: false,
-      isUnregistering: false,
-      registerPushNotifications: mockRegisterPushNotifications,
-      unregisterPushNotifications: mockUnregisterPushNotifications,
-      ...overrides,
-    });
+    mockNotificationHook(overrides);
   };
 
   it('shows a spinner while notifications are being enabled (#1054)', async () => {
@@ -456,7 +467,7 @@ describe('ProfileScreen – push notifications loading state', () => {
   });
 
   it('does not show a spinner when no notification request is in flight', async () => {
-    mockHook({ pushNotificationsError: null });
+    mockHook({});
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -485,41 +496,14 @@ describe('ProfileScreen – push notifications loading state', () => {
 });
 
 describe('ProfileScreen – push notifications error banner (#1056)', () => {
-  const mockClearPushNotificationsError = jest.fn();
-  const mockRetryPushNotificationsRegistration = jest.fn();
-
   beforeEach(() => {
     mockRegisterPushNotifications.mockReset();
     mockUnregisterPushNotifications.mockReset();
-    mockClearPushNotificationsError.mockReset();
-    mockRetryPushNotificationsRegistration.mockReset();
-  });
-
-  const mockHook = (overrides: Record<string, unknown>) => {
-    const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
-    usePushNotifications.mockReturnValue({
-      syncPermissionState: mockSyncPermissionState,
-      notificationsEnabled: false,
-      isRegistering: false,
-      isUnregistering: false,
-      registerPushNotifications: mockRegisterPushNotifications,
-      unregisterPushNotifications: mockUnregisterPushNotifications,
-      clearPushNotificationsError: mockClearPushNotificationsError,
-      retryPushNotificationsRegistration: mockRetryPushNotificationsRegistration,
-      ...overrides,
-    });
-  };
-
-  it('shows the localised permission message when notifications are blocked', async () => {
-    mockHook({ pushNotificationsError: 'permission' });
-
-    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
-
-    expect(screen.getByTestId('error-banner')).toHaveTextContent('NotificationsPermissionBlockedMessage');
+    mockClearUnregisterFailure.mockReset();
   });
 
   it('shows a retry-later message for a technical failure', async () => {
-    mockHook({ pushNotificationsError: 'api' });
+    mockNotificationHook({ activationIssue: 'registration-failed' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -527,7 +511,7 @@ describe('ProfileScreen – push notifications error banner (#1056)', () => {
   });
 
   it('explains that push is unavailable in Expo Go on Android', async () => {
-    mockHook({ pushNotificationsError: 'unavailable' });
+    mockNotificationHook({ activationIssue: 'unavailable' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -535,7 +519,7 @@ describe('ProfileScreen – push notifications error banner (#1056)', () => {
   });
 
   it('says a physical device is required when running on a simulator', async () => {
-    mockHook({ pushNotificationsError: 'device' });
+    mockNotificationHook({ activationIssue: 'device' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -543,7 +527,7 @@ describe('ProfileScreen – push notifications error banner (#1056)', () => {
   });
 
   it('does not render the banner when there is no error', async () => {
-    mockHook({ pushNotificationsError: null });
+    mockNotificationHook({});
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -551,30 +535,50 @@ describe('ProfileScreen – push notifications error banner (#1056)', () => {
   });
 
   it('re-runs the activation when the retry action is pressed', async () => {
-    mockHook({ pushNotificationsError: 'api' });
+    mockNotificationHook({ activationIssue: 'registration-failed' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(screen.getByTestId('error-banner-retry'));
 
-    expect(mockRetryPushNotificationsRegistration).toHaveBeenCalledTimes(1);
+    expect(mockRegisterPushNotifications).toHaveBeenCalledTimes(1);
   });
 
-  it('clears the error when dismissed', async () => {
-    mockHook({ pushNotificationsError: 'api' });
+  it('shows a retry action when the phone state could not be checked', async () => {
+    mockNotificationHook({ activationIssue: 'query-failed' });
+
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    expect(screen.getByTestId('error-banner')).toHaveTextContent(
+      'NotificationsActivationCheckFailedGuidance',
+    );
+    expect(screen.getByTestId('error-banner-retry')).toBeTruthy();
+  });
+
+  it('clears the dismissal state when the error banner is dismissed', async () => {
+    mockNotificationHook({ activationIssue: 'registration-failed' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(screen.getByTestId('error-banner-dismiss'));
 
-    expect(mockClearPushNotificationsError).toHaveBeenCalledTimes(1);
+    expect(mockClearUnregisterFailure).toHaveBeenCalledTimes(1);
   });
 
   it('shows a distinct message when disabling notifications fails', async () => {
-    mockHook({ notificationsEnabled: true, pushNotificationsError: 'unregister' });
+    mockNotificationHook({ notificationsEnabled: true, unregisterFailed: true });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
     expect(screen.getByText('NotificationsDisableFailedMessage')).toBeTruthy();
     expect(screen.queryByTestId('error-banner-retry')).toBeNull();
+  });
+
+  it('does not call a declined permission an error or point at the settings twice', async () => {
+    mockNotificationHook({ activationIssue: 'permission-blocked' });
+
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    expect(screen.queryByTestId('error-banner')).toBeNull();
+    expect(screen.getByTestId('notifications-permission-guidance')).toBeTruthy();
   });
 });
 
@@ -585,63 +589,17 @@ describe('ProfileScreen – notifications permission sync (#1053)', () => {
     mockSyncPermissionState.mockReset();
     mockSyncPermissionState.mockResolvedValue(undefined);
     mockOpenNotificationSettings.mockReset();
-    mockRequestNotificationPermissionAndRegister.mockReset();
-    mockRequestNotificationPermissionAndRegister.mockResolvedValue({ ok: true });
-  });
-
-  const mockHook = (overrides: Record<string, unknown>) => {
-    const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
-    usePushNotifications.mockReturnValue({
-      syncPermissionState: mockSyncPermissionState,
-      notificationsEnabled: false,
-      isRegistering: false,
-      isUnregistering: false,
-      registerPushNotifications: mockRegisterPushNotifications,
-      unregisterPushNotifications: mockUnregisterPushNotifications,
-      ...overrides,
-    });
-  };
-
-  afterEach(() => {
-    const { usePushNotifications } = jest.requireMock('../../../hooks/usePushNotifications');
-    usePushNotifications.mockReturnValue({
-      syncPermissionState: mockSyncPermissionState,
-      notificationsEnabled: false,
-      registerPushNotifications: mockRegisterPushNotifications,
-      unregisterPushNotifications: mockUnregisterPushNotifications,
-    });
+    mockNotificationHook();
   });
 
   it('re-reads the OS permission when the screen mounts', async () => {
-    mockHook({});
-
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
     expect(mockSyncPermissionState).toHaveBeenCalledTimes(1);
   });
 
-  it('goes through the shared permission flow when turning the toggle on', async () => {
-    mockHook({ notificationsEnabled: false });
-
-    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(screen.getByTestId('row-PushNotifications'));
-
-    expect(mockRequestNotificationPermissionAndRegister).toHaveBeenCalledTimes(1);
-    expect(mockRegisterPushNotifications).not.toHaveBeenCalled();
-  });
-
-  it('does not go through the shared flow when turning the toggle off', async () => {
-    mockHook({ notificationsEnabled: true });
-
-    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(screen.getByTestId('row-PushNotifications'));
-
-    expect(mockRequestNotificationPermissionAndRegister).not.toHaveBeenCalled();
-    expect(mockUnregisterPushNotifications).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the settings guidance when the OS blocks notifications for good', async () => {
-    mockHook({ pushPermissionStatus: 'denied', canAskForPermission: false });
+  it('shows the settings guidance when the app notification permission is off', async () => {
+    mockNotificationHook({ activationIssue: 'permission-blocked' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -649,23 +607,29 @@ describe('ProfileScreen – notifications permission sync (#1053)', () => {
       .toHaveTextContent(/NotificationsPermissionBlockedGuidance/);
   });
 
-  it('hides the retry banner when the settings guidance already explains the fix', async () => {
-    // Two copies of "allow notifications in your settings" side by side is noise.
-    const { useNotificationStore } = jest.requireMock('../../../store/notificationStore');
-    useNotificationStore.mockImplementation((selector?: (s: Record<string, unknown>) => unknown) => {
-      const state = { lastPermissionError: 'api', setLastPermissionError: jest.fn() };
-      return selector ? selector(state) : state;
-    });
-    mockHook({ pushPermissionStatus: 'denied', canAskForPermission: false });
+  it('names the Android channel when the app permission is on but the channel is off', async () => {
+    mockNotificationHook({ activationIssue: 'channel-off' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
-    expect(screen.getByTestId('notifications-permission-guidance')).toBeTruthy();
+    expect(screen.getByTestId('notifications-permission-guidance')).toHaveTextContent(
+      /NotificationsActivationChannelGuidance/,
+    );
     expect(screen.queryByTestId('error-banner')).toBeNull();
   });
 
+  it('names the iOS alert toggle when alerts are off', async () => {
+    mockNotificationHook({ activationIssue: 'alerts-off' });
+
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    expect(screen.getByTestId('notifications-permission-guidance')).toHaveTextContent(
+      /NotificationsActivationAlertsGuidance/,
+    );
+  });
+
   it('opens the system settings from the guidance', async () => {
-    mockHook({ pushPermissionStatus: 'denied', canAskForPermission: false });
+    mockNotificationHook({ activationIssue: 'permission-blocked' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
     fireEvent.press(screen.getByTestId('notifications-open-settings'));
@@ -674,7 +638,7 @@ describe('ProfileScreen – notifications permission sync (#1053)', () => {
   });
 
   it('hides the guidance while the permission can still be requested in-app', async () => {
-    mockHook({ pushPermissionStatus: 'undetermined', canAskForPermission: true });
+    mockNotificationHook({ activationIssue: 'permission-askable' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
@@ -682,43 +646,19 @@ describe('ProfileScreen – notifications permission sync (#1053)', () => {
   });
 
   it('hides the guidance once the permission is granted', async () => {
-    mockHook({ notificationsEnabled: true, pushPermissionStatus: 'granted', canAskForPermission: false });
+    mockNotificationHook({ notificationsEnabled: true });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
     expect(screen.queryByTestId('notifications-permission-guidance')).toBeNull();
   });
 
-  it('reports a failure through the error banner when the shared flow fails', async () => {
-    mockHook({});
-    // The shared flow reports its failure next to the permission state, so a run started
-    // by the post-login prompt is still explained on this screen.
-    const { useNotificationStore } = jest.requireMock('../../../store/notificationStore');
-    useNotificationStore.mockImplementation((selector?: (s: Record<string, unknown>) => unknown) => {
-      const state = { lastPermissionError: 'api', setLastPermissionError: jest.fn() };
-      return selector ? selector(state) : state;
-    });
+  it('does not show the guidance for a registration failure', async () => {
+    mockNotificationHook({ activationIssue: 'registration-failed' });
 
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
 
-    expect(screen.getByTestId('error-banner')).toHaveTextContent('NotificationsEnableFailedMessage');
-  });
-
-  it('does not show an error banner when the user declines the OS prompt', async () => {
-    mockHook({});
-    // A decline stores `permission` as the last outcome; the toggle stays OFF and the
-    // banner must not call it an error.
-    const { useNotificationStore } = jest.requireMock('../../../store/notificationStore');
-    useNotificationStore.mockImplementation((selector?: (s: Record<string, unknown>) => unknown) => {
-      const state = { lastPermissionError: 'permission', setLastPermissionError: jest.fn() };
-      return selector ? selector(state) : state;
-    });
-
-    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
-    fireEvent.press(screen.getByTestId('row-PushNotifications'));
-
-    await waitFor(() => expect(mockRequestNotificationPermissionAndRegister).toHaveBeenCalled());
-    expect(screen.queryByTestId('error-banner')).toBeNull();
+    expect(screen.queryByTestId('notifications-permission-guidance')).toBeNull();
   });
 });
 
@@ -953,15 +893,6 @@ describe('ProfileScreen – security and support', () => {
     expect(openUrlSpy).toHaveBeenCalledWith(securityPageUrl);
   });
 });
-
-
-
-
-
-
-
-
-
 
 
 

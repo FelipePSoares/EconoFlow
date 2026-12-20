@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { MainNavigator } from '../MainNavigator';
 import { isSessionRunning, setSessionRunning } from '../sessionRoute';
@@ -64,21 +64,15 @@ jest.mock('../../screens/quick-add/QuickAddModal', () => ({
   QuickAddModal: () => null,
 }));
 
-// ─── Notification permission prompt (#1053) ───────────────────────────────────
+// ─── The final notification gate ──────────────────────────────────────────────
 
-// Only the push flow is mocked: the real `useNotificationPermissionPrompt` must then
-// fire it once `Main` mounts, which is exactly the behaviour under test.
-const mockRequestNotificationPermissionAndRegister = jest.fn();
-
-jest.mock('../../hooks/usePushNotifications', () => ({
-  requestNotificationPermissionAndRegister: (...args: unknown[]) =>
-    mockRequestNotificationPermissionAndRegister(...args),
-  openNotificationSettings: jest.fn(),
-}));
-
-jest.mock('../../components/auth/AuroraPrimaryButton', () => {
+jest.mock('../../components/notifications/NotificationActivationGate', () => {
   const React = require('react');
-  return { AuroraPrimaryButton: () => React.createElement(React.Fragment, null) };
+  const { View } = require('react-native');
+  return {
+    NotificationActivationGate: () =>
+      React.createElement(View, { testID: 'notification-activation-gate' }),
+  };
 });
 
 // ─── Store mocks ──────────────────────────────────────────────────────────────
@@ -107,31 +101,6 @@ jest.mock('../../store/authStore', () => ({
     selector({ openCreateProjectOnStart: mockOpenCreateProjectOnStart }),
   ),
 }));
-
-// The prompt only acts once SecureStore rehydration settles; the store mock below starts
-// hydrated so the hook can run in these tests.
-
-jest.mock('../../store/notificationStore', () => {
-  const { create } = jest.requireActual('zustand');
-  const useNotificationStore = create((set: (partial: Record<string, unknown>) => void) => ({
-    // Plain values, not a getter: a getter is only read when the selector runs on a
-    // store notification, so the component would never see the post-retest value.
-    hasHydrated: true,
-    hasPromptedForPermission: false,
-    pushPermissionStatus: 'undetermined',
-    canAskForPermission: true,
-    // A relaunch always arrives with the session bound to the account it belongs to;
-    // the prompt waits for that before deciding anything (#1053).
-    sessionBound: true,
-    signedInUserKey: 'user-a',
-    currentUserKey: 'user-a',
-    notificationsEnabled: false,
-    expoPushToken: null,
-    setHasPromptedForPermission: (prompted: boolean) => set({ hasPromptedForPermission: prompted }),
-    markAsked: () => set({ hasPromptedForPermission: true }),
-  }));
-  return { useNotificationStore };
-});
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -265,42 +234,16 @@ describe('MainNavigator – the background painter does not take height from the
   });
 });
 
-describe('MainNavigator – notification permission prompt (#1053)', () => {
-  beforeEach(() => {
-    mockRequestNotificationPermissionAndRegister.mockReset();
-    mockRequestNotificationPermissionAndRegister.mockResolvedValue({ ok: true });
-  });
-
-  it('runs the shared permission flow after the main screen mounts', async () => {
-    // `Main` is the one screen every authenticated path reaches (password login,
-    // registration auto-login, 2FA), after the biometric gate — the only place where
-    // the OS dialog cannot race another system prompt.
+describe('MainNavigator – the final notification gate', () => {
+  it('mounts the gate with the signed-in tree', async () => {
+    // Every authenticated path and onboarding end at Main, so it is the last gate after
+    // the PIN/biometric screens.
     await render(
       <NavigationContainer>
         <MainNavigator />
       </NavigationContainer>,
     );
 
-    await waitFor(() => {
-      expect(mockRequestNotificationPermissionAndRegister).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  it('does not ask again while the user stays on the main screen', async () => {
-    const { rerender } = await render(
-      <NavigationContainer>
-        <MainNavigator />
-      </NavigationContainer>,
-    );
-
-    await waitFor(() => expect(mockRequestNotificationPermissionAndRegister).toHaveBeenCalledTimes(1));
-
-    rerender(
-      <NavigationContainer>
-        <MainNavigator />
-      </NavigationContainer>,
-    );
-
-    expect(mockRequestNotificationPermissionAndRegister).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('notification-activation-gate')).toBeTruthy();
   });
 });

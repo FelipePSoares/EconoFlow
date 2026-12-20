@@ -1,7 +1,7 @@
 import { by, element, expect, waitFor } from 'detox';
 import { PIN } from './accounts';
 import { answerSystemSensorIfShown } from './biometrics';
-import { dismissNotificationRationale } from './notificationPrompt';
+import { dismissNotificationGate } from './notificationPrompt';
 
 /**
  * The PIN keypad. `PinSetupScreen`, `PinEntryScreen` and the in-app `LockOverlay` all render
@@ -136,7 +136,7 @@ export async function exists(testID) {
  */
 export async function signOutThroughProfile() {
   await waitForApp();
-  await dismissNotificationRationale();
+  await dismissNotificationGate();
 
   // The session may be locked (a restart, or an app returned from the background): the
   // Profile tab only exists behind the unlock, so unlock first when a keypad is showing.
@@ -152,7 +152,7 @@ export async function signOutThroughProfile() {
   // `tab-profile` never became *visible*, however long the wait (the Overview screen in the
   // failure screenshot is the app with the card covering its tab bar).
   for (let attempt = 0; attempt < 3; attempt++) {
-    await dismissNotificationRationale();
+    await dismissNotificationGate();
     if (await appears(TAB_PROFILE, 5000)) break;
   }
 
