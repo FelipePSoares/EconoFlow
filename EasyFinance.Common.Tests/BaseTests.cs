@@ -7,6 +7,7 @@ using EasyFinance.Application.Features.AccessControlService;
 using EasyFinance.Application.Features.AttachmentService;
 using EasyFinance.Application.Features.CallbackService;
 using EasyFinance.Application.Features.CategoryService;
+using EasyFinance.Application.Features.CompanyInvoiceService;
 using EasyFinance.Application.Features.EmailService;
 using EasyFinance.Application.Features.ExpenseItemService;
 using EasyFinance.Application.Features.ExpenseService;
@@ -105,6 +106,7 @@ namespace EasyFinance.Common.Tests
             services.AddSingleton<IAttachmentStorageService>(sp => new MinioAttachmentStorageService(
                 sp.GetRequiredService<IMinioS3Client>(), TestAttachmentBucket));
             services.AddScoped<IIncomeService, IncomeService>();
+            services.AddScoped<ICompanyInvoiceService, CompanyInvoiceService>();
             services.AddScoped<ICategoryService, CategoryService>();
             services.AddSingleton(notificationServiceMock.Object);
             services.AddSingleton(emailServiceMock.Object);

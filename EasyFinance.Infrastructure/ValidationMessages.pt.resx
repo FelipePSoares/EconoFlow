@@ -476,4 +476,19 @@ Você será redirecionado em 5 segundos...</value>
   <data name="PersonalProjectCantHaveUnpaidIncomes" xml:space="preserve">
     <value>Um projeto pessoal não pode ter faturas não pagas. Marque o projeto como empresa primeiro.</value>
   </data>
+  <data name="UnpaidIncomeNotAvailable" xml:space="preserve">
+    <value>Uma fatura de empresa não paga não está disponível pelos endpoints de receitas.</value>
+  </data>
+  <data name="ProjectIsNotCompany" xml:space="preserve">
+    <value>As faturas de empresa só estão disponíveis para projetos de empresa.</value>
+  </data>
+  <data name="PaidInvoiceCantBeEdited" xml:space="preserve">
+    <value>Uma fatura paga não pode ser editada. Reverta o pagamento primeiro.</value>
+  </data>
+  <data name="PaidInvoiceCantBeDeleted" xml:space="preserve">
+    <value>Uma fatura paga não pode ser eliminada. Reverta o pagamento primeiro.</value>
+  </data>
+  <data name="IncomePaymentAndInvoiceFieldsCantBeChanged" xml:space="preserve">
+    <value>O estado de pagamento e os dados da fatura não podem ser alterados pelo endpoint de atualização de receitas.</value>
+  </data>
 </root>

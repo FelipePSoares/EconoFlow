@@ -11,6 +11,7 @@ using EasyFinance.Application.Features.AccessControlService;
 using EasyFinance.Application.Features.AttachmentService;
 using EasyFinance.Application.Features.CallbackService;
 using EasyFinance.Application.Features.CategoryService;
+using EasyFinance.Application.Features.CompanyInvoiceService;
 using EasyFinance.Application.Features.Diagnostics;
 using EasyFinance.Application.Features.EmailService;
 using EasyFinance.Application.Features.ExpenseItemService;
@@ -58,6 +59,7 @@ namespace EasyFinance.Application
             services.AddScoped<IPlanService, PlanService>();
             services.AddScoped<IAccessControlService, AccessControlService>();
             services.AddScoped<IIncomeService, IncomeService>();
+            services.AddScoped<ICompanyInvoiceService, CompanyInvoiceService>();
             services.AddScoped<ICategoryService, CategoryService>();
             services.AddScoped<IExpenseService, ExpenseService>();
             services.AddScoped<IExpenseItemService, ExpenseItemService>();

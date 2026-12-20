@@ -6,6 +6,7 @@ using EasyFinance.Application.Contracts.Persistence;
 using EasyFinance.Application.DTOs.Financial;
 using EasyFinance.Application.Features.AttachmentService;
 using EasyFinance.Application.Mappers;
+using EasyFinance.Application.Specifications;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.Financial;
 using EasyFinance.Infrastructure;
@@ -22,6 +23,15 @@ namespace EasyFinance.Application.Features.IncomeService
         private readonly IAttachmentService attachmentService;
         private readonly ILogger<IncomeService> logger;
 
+        private static readonly string[] PaymentAndInvoicePatchFields =
+        [
+            nameof(Income.IsPaid),
+            nameof(Income.ClientName),
+            nameof(Income.InvoiceDate),
+            nameof(Income.DueDate),
+            "receivedDate"
+        ];
+
         public IncomeService(IUnitOfWork unitOfWork, IAttachmentService attachmentService, ILogger<IncomeService> logger)
         {
             this.unitOfWork = unitOfWork;
@@ -34,9 +44,9 @@ namespace EasyFinance.Application.Features.IncomeService
             var result =
                 unitOfWork.ProjectRepository
                 .NoTrackable()
-                .Include(p => p.Incomes)
-                .FirstOrDefault(p => p.Id == projectId)
-                .Incomes
+                .Where(p => p.Id == projectId)
+                .SelectMany(p => p.Incomes)
+                .PaidOnly()
                 .ToDTO()
                 .ToList();
 
@@ -49,10 +59,11 @@ namespace EasyFinance.Application.Features.IncomeService
                 unitOfWork
                 .ProjectRepository
                 .NoTrackable()
-                .Include(p => p.Incomes.Where(e => e.Date >= from && e.Date < to))
-                    .ThenInclude(income => income.Attachments)
-                .FirstOrDefault(p => p.Id == projectId)
-                .Incomes
+                .Where(p => p.Id == projectId)
+                .SelectMany(p => p.Incomes)
+                .PaidOnly()
+                .Where(e => e.Date >= from && e.Date < to)
+                .Include(income => income.Attachments)
                 .ToDTO()
                 .ToList();
 
@@ -64,9 +75,11 @@ namespace EasyFinance.Application.Features.IncomeService
             var result =
                 (await unitOfWork.ProjectRepository
                 .NoTrackable()
-                .Include(p => p.Incomes.Where(e => e.Date.Year == year))
-                .FirstOrDefaultAsync(p => p.Id == projectId))
-                .Incomes
+                .Where(p => p.Id == projectId)
+                .SelectMany(p => p.Incomes)
+                .PaidOnly()
+                .Where(e => e.Date.Year == year)
+                .ToListAsync())
                 .ToDTO()
                 .ToList();
 
@@ -76,9 +89,15 @@ namespace EasyFinance.Application.Features.IncomeService
         public AppResponse<IncomeResponseDTO> GetById(Guid incomeId)
         {
             var result = unitOfWork.IncomeRepository
-                .Trackable()
+                .NoTrackable()
                 .Include(e => e.Attachments)
                 .FirstOrDefault(p => p.Id == incomeId);
+
+            if (result == null)
+                return AppResponse<IncomeResponseDTO>.Error(code: nameof(incomeId), description: ValidationMessages.IncomeNotFound);
+
+            if (!result.IsPaid)
+                return AppResponse<IncomeResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
 
             return AppResponse<IncomeResponseDTO>.Success(result.ToDTO());
         }
@@ -131,6 +150,9 @@ namespace EasyFinance.Application.Features.IncomeService
             if (income == default)
                 return AppResponse<IncomeResponseDTO>.Error(code: nameof(income), description: string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(income)));
 
+            if (!income.IsPaid)
+                return AppResponse<IncomeResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
+
             var savedIncome = this.unitOfWork.IncomeRepository.InsertOrUpdate(income);
             if (savedIncome.Failed)
                 return AppResponse<IncomeResponseDTO>.Error(savedIncome.Messages);
@@ -142,11 +164,22 @@ namespace EasyFinance.Application.Features.IncomeService
 
         public async Task<AppResponse<IncomeResponseDTO>> UpdateAsync(User user, Guid projectId, Guid incomeId, JsonPatchDocument<IncomeRequestDTO> incomeDto)
         {
-            var existingIncome = unitOfWork.IncomeRepository
+            if (incomeDto == null)
+                return AppResponse<IncomeResponseDTO>.Error(code: nameof(incomeDto), description: string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(incomeDto)));
+
+            if (incomeDto.Operations.Any(operation => IsPaymentOrInvoicePatchPath(operation.path)))
+                return AppResponse<IncomeResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.IncomePaymentAndInvoiceFieldsCantBeChanged);
+
+            var existingIncome = unitOfWork.ProjectRepository
                 .Trackable()
+                .Where(p => p.Id == projectId)
+                .SelectMany(project => project.Incomes)
                 .Include(e => e.Attachments)
                 .Include(e => e.CreatedBy)
                 .FirstOrDefault(p => p.Id == incomeId) ?? throw new KeyNotFoundException(ValidationMessages.IncomeNotFound);
+
+            if (!existingIncome.IsPaid)
+                return AppResponse<IncomeResponseDTO>.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
 
             var dto = existingIncome.ToRequestDTO();
 
@@ -188,6 +221,9 @@ namespace EasyFinance.Application.Features.IncomeService
                 return AppResponse.Success();
             }
 
+            if (!income.IsPaid)
+                return AppResponse.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
+
             income.SetDeleted();
             unitOfWork.IncomeRepository.InsertOrUpdate(income);
             await unitOfWork.CommitAsync();
@@ -207,6 +243,9 @@ namespace EasyFinance.Application.Features.IncomeService
 
             if (income == null)
                 return AppResponse.Success();
+
+            if (!income.IsPaid)
+                return AppResponse.Error(code: nameof(Income.IsPaid), description: ValidationMessages.UnpaidIncomeNotAvailable);
 
             income.SetRestored();
             unitOfWork.IncomeRepository.InsertOrUpdate(income);
@@ -234,6 +273,16 @@ namespace EasyFinance.Application.Features.IncomeService
 
             await unitOfWork.CommitAsync();
             return result;
+        }
+
+        private static bool IsPaymentOrInvoicePatchPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+
+            var firstSegment = path.TrimStart('/').Split('/')[0];
+            return PaymentAndInvoicePatchFields.Any(field =>
+                string.Equals(field, firstSegment, StringComparison.OrdinalIgnoreCase));
         }
     }
 }

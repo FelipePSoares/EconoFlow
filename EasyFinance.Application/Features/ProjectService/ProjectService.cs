@@ -7,6 +7,7 @@ using EasyFinance.Application.DTOs.AccessControl;
 using EasyFinance.Application.DTOs.Financial;
 using EasyFinance.Application.DTOs.FinancialProject;
 using EasyFinance.Application.Mappers;
+using EasyFinance.Application.Specifications;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.Financial;
 using EasyFinance.Domain.FinancialProject;
@@ -93,6 +94,47 @@ namespace EasyFinance.Application.Features.ProjectService
             var result = dto.FromDTO(existingProject);
 
             return await UpdateAsync(result);
+        }
+
+        public async Task<AppResponse<ProjectResponseDTO>> SetCompanyAsync(Guid projectId, CompanyProjectRequestDTO projectDto)
+        {
+            if (projectDto == null)
+                return AppResponse<ProjectResponseDTO>.Error(code: nameof(projectDto), description: string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(projectDto)));
+
+            var project = await unitOfWork.ProjectRepository
+                .Trackable()
+                .Include(p => p.Incomes)
+                    .ThenInclude(income => income.CreatedBy)
+                .FirstOrDefaultAsync(p => p.Id == projectId) ?? throw new KeyNotFoundException(ValidationMessages.ProjectNotFound);
+
+            if (!projectDto.IsCompany)
+            {
+                // Check unpaid invoices through their own query as well: the tracked project
+                // graph above includes CreatedBy (needed for validation), and the User query
+                // filter must not be able to hide an unpaid invoice from this guard.
+                var hasUnpaidInvoices = await unitOfWork.ProjectRepository
+                    .NoTrackable()
+                    .Where(p => p.Id == projectId)
+                    .SelectMany(p => p.Incomes)
+                    .AnyAsync(income => !income.IsPaid);
+
+                if (hasUnpaidInvoices || project.Incomes.Any(income => !income.IsPaid && !income.IsDeleted))
+                    return AppResponse<ProjectResponseDTO>.Error(code: nameof(Project.Incomes), description: ValidationMessages.PersonalProjectCantHaveUnpaidIncomes);
+            }
+
+            var wasCompany = project.IsCompany;
+            project.SetIsCompany(projectDto.IsCompany);
+
+            var savedProject = unitOfWork.ProjectRepository.InsertOrUpdate(project);
+            if (savedProject.Failed)
+            {
+                project.SetIsCompany(wasCompany);
+                return AppResponse<ProjectResponseDTO>.Error(savedProject.Messages);
+            }
+
+            await unitOfWork.CommitAsync();
+
+            return AppResponse<ProjectResponseDTO>.Success(project.ToDTO());
         }
 
         public async Task<AppResponse> ArchiveAsync(Guid id)
@@ -239,7 +281,9 @@ namespace EasyFinance.Application.Features.ProjectService
             var totalIncome = await this.unitOfWork.ProjectRepository
                 .NoTrackable()
                 .Where(project => project.Id == projectId)
-                .SelectMany(project => project.Incomes.Where(income => income.Date >= from && income.Date < to))
+                .SelectMany(project => project.Incomes)
+                .PaidOnly()
+                .Where(income => income.Date >= from && income.Date < to)
                 .SumAsync(income => (decimal?)income.Amount);
 
             var expenses = await this.unitOfWork.ProjectRepository
@@ -269,22 +313,23 @@ namespace EasyFinance.Application.Features.ProjectService
             var incomes = await this.unitOfWork.ProjectRepository
                 .NoTrackable()
                 .Where(project => project.Id == projectId)
-                .SelectMany(project => project.Incomes
-                    .Where(income => income.Amount > 0
-                        && (!from.HasValue || income.Date >= from.Value)
-                        && (!to.HasValue || income.Date < to.Value))
-                    .OrderByDescending(income => income.Date)
-                    .Take(numberOfTransactions)
-                    .Select(income => new TransactionResponseDTO
-                    {
-                        Id = income.Id,
-                        Name = income.Name,
-                        Date = income.Date,
-                        Amount = income.Amount,
-                        Type = TransactionType.Income,
-                        CategoryName = null,
-                        ParentExpenseName = null
-                    }))
+                .SelectMany(project => project.Incomes)
+                .PaidOnly()
+                .Where(income => income.Amount > 0
+                    && (!from.HasValue || income.Date >= from.Value)
+                    && (!to.HasValue || income.Date < to.Value))
+                .OrderByDescending(income => income.Date)
+                .Take(numberOfTransactions)
+                .Select(income => new TransactionResponseDTO
+                {
+                    Id = income.Id,
+                    Name = income.Name,
+                    Date = income.Date,
+                    Amount = income.Amount,
+                    Type = TransactionType.Income,
+                    CategoryName = null,
+                    ParentExpenseName = null
+                })
                 .ToListAsync();
 
             var categories = await this.unitOfWork.ProjectRepository
