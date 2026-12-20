@@ -437,7 +437,8 @@ describe('CompanyInvoicesComponent', () => {
     expect(component.isOverdue(unpaidInvoice())).toBeFalse();
   });
 
-  it('should display invoice timing using the UTC calendar day around local midnight', () => {
+  it('should display invoice timing using the UTC calendar day around local midnight', async () => {
+    await setup();
     jasmine.clock().install();
     try {
       jasmine.clock().mockDate(new Date('2026-08-01T00:30:00+01:00'));
