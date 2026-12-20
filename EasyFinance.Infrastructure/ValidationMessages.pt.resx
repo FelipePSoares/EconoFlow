@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -457,5 +457,23 @@ Você será redirecionado em 5 segundos...</value>
   </data>
   <data name="ExpenseAmountCantBeLessThanRefundedAmount" xml:space="preserve">
     <value>O valor da despesa não pode ser inferior ao valor total reembolsado.</value>
+  </data>
+  <data name="InvoiceDateRequired" xml:space="preserve">
+    <value>A data da fatura é obrigatória para uma fatura de empresa.</value>
+  </data>
+  <data name="InvoiceDateCantBeInFuture" xml:space="preserve">
+    <value>A data da fatura não pode estar no futuro.</value>
+  </data>
+  <data name="InvoiceDateAfterReceivedDate" xml:space="preserve">
+    <value>A data da fatura não pode ser posterior à data de recebimento.</value>
+  </data>
+  <data name="DueDateBeforeInvoiceDate" xml:space="preserve">
+    <value>A data de vencimento não pode ser anterior à data da fatura.</value>
+  </data>
+  <data name="UnpaidIncomeCantHaveReceivedDate" xml:space="preserve">
+    <value>Uma fatura não paga não pode ter data de recebimento.</value>
+  </data>
+  <data name="PersonalProjectCantHaveUnpaidIncomes" xml:space="preserve">
+    <value>Um projeto pessoal não pode ter faturas não pagas. Marque o projeto como empresa primeiro.</value>
   </data>
 </root>

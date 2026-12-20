@@ -19,6 +19,10 @@ namespace EasyFinance.Persistence.Mapping.FinancialProject
             builder.Property(p => p.IsArchived)
                 .IsRequired();
 
+            builder.Property(p => p.IsCompany)
+                .IsRequired()
+                .HasDefaultValue(false);
+
             builder.Property(p => p.PreferredCurrency)
                 .HasMaxLength(3)
                 .IsRequired()

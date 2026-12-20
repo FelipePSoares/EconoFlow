@@ -163,6 +163,13 @@ An **Income** belongs to a Project (not a category) and records money received.
 - Income records shall be filterable by date range or by year.
 - Users shall attach an unlimited number of `General` documents (payslips, contracts) to an income, both while creating and while editing it, and shall download or delete them.
 
+#### 2.5.1 Company projects and unpaid invoices
+
+- A project can be marked as a company (`Project.IsCompany`); existing projects stay personal and existing incomes stay paid.
+- Company projects can record unpaid income/invoices with an optional client name and due date. An unpaid invoice never counts as earned income until it is explicitly marked as paid. Marking paid records the backend's current calendar date as the received date and preserves the original invoice date. Payments are full only; reversing a payment returns the invoice to unpaid and removes the received date.
+- Overdue is derived on read (unpaid with a due date before the backend's current date). Average payment days uses invoice date vs received date.
+- Only paid incomes count in income lists and totals. Generic income endpoints never settle or reverse payment or expose an unpaid record as received income; unpaid invoices are managed through the project-scoped CompanyInvoices API. The exact fields, DTOs and routes are frozen in [docs/company-projects-contract.md](docs/company-projects-contract.md).
+
 ---
 
 ### 2.6 Savings Plans

@@ -13,6 +13,7 @@ namespace EasyFinance.Domain.Shared
         ExpenseItemName,
         RefundName,
         IncomeName,
-        ProjectName
+        ProjectName,
+        IncomeClientName
     }
 }

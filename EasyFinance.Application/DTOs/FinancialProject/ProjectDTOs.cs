@@ -10,11 +10,21 @@ namespace EasyFinance.Application.DTOs.FinancialProject
         public string PreferredCurrency { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    /// Body of PUT api/Projects/{projectId}/company. Company status is changed only through
+    /// that dedicated route, never through the generic project request/patch.
+    /// </summary>
+    public class CompanyProjectRequestDTO
+    {
+        public bool IsCompany { get; set; }
+    }
+
     public class ProjectResponseDTO
     {
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public string PreferredCurrency { get; set; } = string.Empty;
+        public bool IsCompany { get; set; }
         public TaxYearType? TaxYearType { get; set; }
         public int? TaxYearStartMonth { get; set; }
         public int? TaxYearStartDay { get; set; }

@@ -13,17 +13,19 @@ namespace EasyFinance.Domain.FinancialProject
     {
         private Project() { }
 
-        public Project(Guid id = default, string name = "default", string preferredCurrency = "EUR", ICollection<Category> categories = default, ICollection<Income> incomes = default)
+        public Project(Guid id = default, string name = "default", string preferredCurrency = "EUR", ICollection<Category> categories = default, ICollection<Income> incomes = default, bool isCompany = false)
             : base(id)
         {
             SetName(name);
             SetCategories(categories ?? []);
             SetPreferredCurrency(preferredCurrency);
             SetIncomes(incomes ?? []);
+            SetIsCompany(isCompany);
         }
 
         public string Name { get; private set; } = string.Empty;
         public bool IsArchived { get; private set; }
+        public bool IsCompany { get; private set; }
         public string PreferredCurrency { get; private set; } = string.Empty;
         public ICollection<Category> Categories { get; private set; } = [];
         public ICollection<Income> Incomes { get; private set; } = [];
@@ -78,6 +80,9 @@ namespace EasyFinance.Domain.FinancialProject
                 var incomesValidation = Incomes.Select(c => c.Validate).ToList();
                 if (incomesValidation.Any(c => c.Failed))
                     response.AddErrorMessage(incomesValidation.SelectMany(c => c.Messages.AddPrefix(nameof(this.Incomes))));
+
+                if (!IsCompany && Incomes.Any(i => !i.IsPaid && !i.IsDeleted))
+                    response.AddErrorMessage(nameof(Incomes), ValidationMessages.PersonalProjectCantHaveUnpaidIncomes);
 
                 return response;
             }
@@ -137,6 +142,11 @@ namespace EasyFinance.Domain.FinancialProject
         public void SetArchive()
         {
             IsArchived = true;
+        }
+
+        public void SetIsCompany(bool isCompany)
+        {
+            IsCompany = isCompany;
         }
     }
 }
