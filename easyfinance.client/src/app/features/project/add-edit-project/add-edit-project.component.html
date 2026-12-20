@@ -29,6 +29,18 @@
       }
     </mat-form-field>
 
+    <section class="company-project-panel">
+      <mat-checkbox formControlName="isCompany" data-testid="project-company-checkbox">
+        {{ 'FieldCompanyProject' | translate }}
+      </mat-checkbox>
+      <p class="company-project-hint mb-0">{{ 'CompanyProjectHint' | translate }}</p>
+      @if (httpErrors) {
+        @for (error of getFormFieldErrors('isCompany'); track error) {
+          <p class="text-danger small mb-0 mt-1" data-testid="company-project-field-error">{{ error | translate }}</p>
+        }
+      }
+    </section>
+
     <section class="tax-year-panel">
       <div class="panel-head">
         <h3>{{ 'TaxYearRuleSectionTitle' | translate }}</h3>
@@ -92,10 +104,10 @@
       }
     </section>
 
-    @if (httpErrors && errors['general']) {
-      <div>
-        @for (error of errors['general']; track error) {
-          <p class="mb-3 text-danger text-center">{{ error | translate }}</p>
+    @if (httpErrors && getGeneralErrors().length > 0) {
+      <div class="alert alert-danger" role="alert" data-testid="project-form-general-errors">
+        @for (error of getGeneralErrors(); track error) {
+          <p class="mb-0">{{ error | translate }}</p>
         }
       </div>
     }

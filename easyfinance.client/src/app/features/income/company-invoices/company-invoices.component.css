@@ -1,0 +1,8 @@
+.company-invoices {
+  text-align: start;
+}
+
+.company-invoices .list-group-item {
+  background-color: transparent;
+  color: var(--app-text-color);
+}

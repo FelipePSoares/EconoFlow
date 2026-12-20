@@ -1,0 +1,36 @@
+<section class="row g-3 mt-1" data-testid="company-summary">
+  <div class="col-12">
+    <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+      <h3 class="mb-0 fs-6">{{ 'CompanyInvoicesSummaryTitle' | translate }}</h3>
+      <span class="small text-secondary">{{ 'CompanyOutstandingNotIncome' | translate }}</span>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-4">
+    <div class="company-summary-card" data-testid="company-summary-outstanding">
+      <span class="company-summary-label">{{ 'CompanyOutstanding' | translate }}</span>
+      <span class="company-summary-value text-primary privacy-sensitive-value">{{ summary.unpaidAmount | currencyFormat }}</span>
+      <span class="company-summary-caption">{{ 'CompanyOutstandingCount' | translate: { count: summary.unpaidCount } }}</span>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-4">
+    <div class="company-summary-card company-summary-card-overdue" data-testid="company-summary-overdue">
+      <span class="company-summary-label">{{ 'CompanyOverdue' | translate }}</span>
+      <span class="company-summary-value text-danger privacy-sensitive-value">{{ summary.overdueAmount | currencyFormat }}</span>
+      <span class="company-summary-caption">{{ 'CompanyOverdueCount' | translate: { count: summary.overdueCount } }}</span>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-4">
+    <div class="company-summary-card" data-testid="company-summary-average">
+      <span class="company-summary-label">{{ 'CompanyAveragePaymentDays' | translate }}</span>
+      @if (hasAveragePaymentDays) {
+        <span class="company-summary-value">{{ 'CompanyAveragePaymentDaysValue' | translate: { days: (summary.averagePaymentDays | number: '1.1-1') } }}</span>
+        <span class="company-summary-caption">{{ 'CompanyAveragePaymentDaysSample' | translate: { count: summary.paidCount } }}</span>
+      } @else {
+        <span class="company-summary-value company-summary-empty">{{ 'CompanyAveragePaymentDaysNoHistory' | translate }}</span>
+      }
+    </div>
+  </div>
+</section>

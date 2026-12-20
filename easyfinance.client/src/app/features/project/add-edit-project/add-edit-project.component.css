@@ -17,6 +17,20 @@
   width: 100%;
 }
 
+.company-project-panel {
+  padding: 12px;
+  border: 1px solid var(--app-border-color);
+  border-radius: 10px;
+  background-color: var(--app-surface-alt);
+  color: var(--app-text-color);
+}
+
+.company-project-hint {
+  margin-top: 4px;
+  color: var(--app-muted-text);
+  font-size: 0.82rem;
+}
+
 .tax-year-panel {
   margin-top: 2px;
   padding: 12px;

@@ -13,3 +13,20 @@ export function isAttachmentContentRejection(error: ApiErrorResponse | null | un
 
   return Array.isArray(messages) && messages.length > 0;
 }
+
+/** Returns the first backend error message so a failed action can show it as a snackbar. */
+export function getFirstApiError(error: ApiErrorResponse | null | undefined): string | null {
+  const errors = error?.errors;
+
+  if (!errors) {
+    return null;
+  }
+
+  for (const messages of Object.values(errors)) {
+    if (Array.isArray(messages) && messages.length > 0 && messages[0]) {
+      return messages[0];
+    }
+  }
+
+  return null;
+}

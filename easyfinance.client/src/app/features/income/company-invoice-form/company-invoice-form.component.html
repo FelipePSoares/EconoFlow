@@ -1,0 +1,90 @@
+<div class="company-invoice-form" data-testid="company-invoice-form">
+  <h4 class="mb-3">{{ (isEditing ? 'CompanyInvoiceEditTitle' : 'CompanyInvoiceNewTitle') | translate }}</h4>
+
+  <form [formGroup]="invoiceForm" (ngSubmit)="saveInvoice()">
+    <mat-form-field appearance="fill" class="w-100">
+      <mat-label>{{ 'FieldCompanyInvoiceName' | translate }}</mat-label>
+      <input matInput id="company-invoice-name" [placeholder]="'CompanyInvoiceNamePlaceholder' | translate" formControlName="name">
+      @if ((name?.invalid && name?.touched) || httpErrors) {
+        @for (error of getFormFieldErrors('name'); track error) {
+          <mat-error>{{ error | translate }}</mat-error>
+        }
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="fill" class="w-100">
+      <mat-label>{{ 'FieldClientName' | translate }}</mat-label>
+      <input matInput id="company-invoice-client" [placeholder]="'CompanyInvoiceClientPlaceholder' | translate" formControlName="clientName">
+      @if ((clientName?.invalid && clientName?.touched) || httpErrors) {
+        @for (error of getFormFieldErrors('clientName'); track error) {
+          <mat-error>{{ error | translate }}</mat-error>
+        }
+      }
+    </mat-form-field>
+
+    <div class="row g-2">
+      <div class="col-12 col-md-6">
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>{{ 'FieldAmount' | translate }}</mat-label>
+          <input matInput
+            id="company-invoice-amount"
+            type="text"
+            inputmode="numeric"
+            currencyMask
+            [options]="{ prefix: currencySymbol, allowNegative: false, thousands: thousandSeparator, decimal: decimalSeparator, precision: 2 }"
+            formControlName="amount">
+          @if ((amount?.invalid && amount?.touched) || httpErrors) {
+            @for (error of getFormFieldErrors('amount'); track error) {
+              <mat-error>{{ error | translate }}</mat-error>
+            }
+          }
+        </mat-form-field>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>{{ 'FieldInvoiceDate' | translate }}</mat-label>
+          <input matInput id="company-invoice-date" [matDatepicker]="invoiceDatePicker" formControlName="invoiceDate">
+          <mat-datepicker-toggle matSuffix [for]="invoiceDatePicker"></mat-datepicker-toggle>
+          <mat-datepicker #invoiceDatePicker></mat-datepicker>
+          @if ((invoiceDate?.invalid && invoiceDate?.touched) || httpErrors) {
+            @for (error of getFormFieldErrors('invoiceDate'); track error) {
+              <mat-error>{{ error | translate }}</mat-error>
+            }
+          }
+        </mat-form-field>
+      </div>
+
+      <div class="col-12 col-md-6">
+        <mat-form-field appearance="fill" class="w-100">
+          <mat-label>{{ 'FieldDueDate' | translate }}</mat-label>
+          <input matInput id="company-invoice-due-date" [matDatepicker]="dueDatePicker" formControlName="dueDate">
+          <mat-datepicker-toggle matSuffix [for]="dueDatePicker"></mat-datepicker-toggle>
+          <mat-datepicker #dueDatePicker></mat-datepicker>
+          @if ((dueDate?.invalid && dueDate?.touched) || httpErrors) {
+            @for (error of getFormFieldErrors('dueDate'); track error) {
+              <mat-error>{{ error | translate }}</mat-error>
+            }
+          }
+        </mat-form-field>
+      </div>
+    </div>
+
+    @if (httpErrors && getGeneralErrors().length > 0) {
+      <div class="alert alert-danger" role="alert" data-testid="company-invoice-form-general-errors">
+        @for (error of getGeneralErrors(); track error) {
+          <p class="mb-0">{{ error | translate }}</p>
+        }
+      </div>
+    }
+
+    <div class="d-flex justify-content-end gap-2">
+      <button mat-stroked-button type="button" (click)="cancel()">
+        {{ 'ButtonCancel' | translate }}
+      </button>
+      <button mat-raised-button color="primary" type="submit" [disabled]="invoiceForm.invalid || isSaving">
+        {{ (isEditing ? 'ButtonSave' : 'ButtonCreateInvoice') | translate }}
+      </button>
+    </div>
+  </form>
+</div>

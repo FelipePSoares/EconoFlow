@@ -21,6 +21,18 @@ describe('ErrorMessageService refund validation errors', () => {
     expect(service.getFormFieldErrors(form, 'amount')).toEqual(['RefundExceedsRemainingAmount']);
   });
 
+  it('maps the company invoice date validators to translation keys', () => {
+    const futureForm = new FormGroup({
+      invoiceDate: new FormControl(null, [() => ({ maxDate: true })])
+    });
+    const beforeInvoiceForm = new FormGroup({
+      dueDate: new FormControl(null, [() => ({ dateBefore: true })])
+    });
+
+    expect(service.getFormFieldErrors(futureForm, 'invoiceDate')).toEqual(['DateCantBeInFuture']);
+    expect(service.getFormFieldErrors(beforeInvoiceForm, 'dueDate')).toEqual(['DueDateBeforeInvoiceDate']);
+  });
+
   it('maps the refund date validators to translation keys', () => {
     const futureForm = new FormGroup({
       date: new FormControl(null, [() => ({ refundDateInFuture: true })])

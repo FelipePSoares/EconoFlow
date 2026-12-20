@@ -25,4 +25,61 @@ describe('attachment i18n catalogues', () => {
     expect(english['IncomeAttachmentContentInvalid']).not.toBe(english['IncomeAttachmentUploadFailed']);
     expect(english['DeductibleProofContentInvalid']).not.toBe(english['DeductibleProofUploadFailed']);
   });
+
+  it('should define the company project and invoice strings in both languages', () => {
+    const companyKeys = [
+      'CompanyProject',
+      'FieldCompanyProject',
+      'CompanyProjectHint',
+      'CompanyInvoices',
+      'CompanyInvoicesAwaitingPayment',
+      'CompanyInvoicesPaid',
+      'CompanyInvoicesEmptyUnpaid',
+      'CompanyInvoicesEmptyPaid',
+      'CompanyInvoicesSummaryTitle',
+      'CompanyInvoiceNewTitle',
+      'CompanyInvoiceEditTitle',
+      'CompanyInvoiceNamePlaceholder',
+      'CompanyInvoiceClientPlaceholder',
+      'ButtonCreateInvoice',
+      'CompanyInvoiceMarkAsPaid',
+      'CompanyInvoiceReversePayment',
+      'CompanyInvoiceReverseConfirmMessage',
+      'CompanyInvoiceDeleteTitle',
+      'CompanyInvoiceDeleteConfirmMessage',
+      'CompanyInvoiceMarkedAsPaid',
+      'CompanyInvoicePaymentReversed',
+      'CompanyInvoiceSaved',
+      'CompanyInvoiceDeleted',
+      'CompanyInvoiceStatusUnpaid',
+      'CompanyInvoiceStatusOverdue',
+      'CompanyInvoiceStatusPaid',
+      'CompanyInvoiceDueToday',
+      'CompanyInvoiceOverdueDays',
+      'CompanyInvoiceDueInDays',
+      'CompanyInvoiceWaitingDays',
+      'CompanyInvoiceNoDueDate',
+      'CompanyOutstanding',
+      'CompanyOutstandingCount',
+      'CompanyOverdue',
+      'CompanyOverdueCount',
+      'CompanyAveragePaymentDays',
+      'CompanyAveragePaymentDaysValue',
+      'CompanyAveragePaymentDaysSample',
+      'CompanyAveragePaymentDaysNoHistory',
+      'CompanyOutstandingNotIncome',
+      'CompanyMonthlyPaidIncomes',
+      'FieldClientName',
+      'FieldInvoiceDate',
+      'FieldDueDate',
+      'FieldReceivedDate',
+      'DateCantBeInFuture',
+      'DueDateBeforeInvoiceDate'
+    ];
+
+    companyKeys.forEach(key => {
+      expect(english[key]).withContext(`en: ${key}`).toBeTruthy();
+      expect(portuguese[key]).withContext(`pt: ${key}`).toBeTruthy();
+    });
+  });
 });

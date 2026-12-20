@@ -12,6 +12,9 @@ import { CategoryService } from '../../../core/services/category.service';
 import { CurrentDateService } from '../../../core/services/current-date.service';
 import { GlobalService } from '../../../core/services/global.service';
 import { IncomeService } from '../../../core/services/income.service';
+import { CompanyInvoiceService } from '../../../core/services/company-invoice.service';
+import { CompanyInvoiceSummary } from '../../../core/models/company-invoice';
+import { CompanySummaryCardComponent } from './company-summary-card/company-summary-card.component';
 import { PlanService } from '../../../core/services/plan.service';
 import { ProjectService } from '../../../core/services/project.service';
 import { ProjectOverviewRefreshService } from '../../../core/services/project-overview-refresh.service';
@@ -32,6 +35,7 @@ import { UserProjectDto } from '../models/user-project-dto';
     CurrentDateComponent,
     OverviewMonthlyChartCardComponent,
     OverviewAnnualChartCardComponent,
+    CompanySummaryCardComponent,
     CurrencyFormatPipe,
     TranslateDirective,
     TranslatePipe
@@ -45,6 +49,7 @@ export class ProjectOverviewComponent implements OnInit {
   private projectService = inject(ProjectService);
   private categoryService = inject(CategoryService);
   private incomeService = inject(IncomeService);
+  private companyInvoiceService = inject(CompanyInvoiceService);
   private planService = inject(PlanService);
   private projectOverviewRefreshService = inject(ProjectOverviewRefreshService);
   private currentDateService = inject(CurrentDateService);
@@ -66,6 +71,7 @@ export class ProjectOverviewComponent implements OnInit {
   year: { budget: number, spend: number, overspend: number, remaining: number; } = { budget: 0, spend: 0, overspend: 0, remaining: 0 };
   currentMonthExpenses: ExpenseDto[] = [];
   currentMonthIncomes: IncomeDto[] = [];
+  companySummary: CompanyInvoiceSummary | null = null;
   yearIncomeExpenseChartData: ChartData<'bar'> = this.createEmptyYearBarChartData();
 
   yearIncomeExpenseChartOptions: ChartOptions<'bar'> = {
@@ -116,6 +122,7 @@ export class ProjectOverviewComponent implements OnInit {
     this.projectService.getUserProject(this.projectId).subscribe(userProject => {
       this.userProject = userProject;
       this.projectService.selectUserProject(userProject);
+      this.loadCompanySummary();
     });
 
     this.projectOverviewRefreshService.refresh$
@@ -165,7 +172,28 @@ export class ProjectOverviewComponent implements OnInit {
     return this.currentDateService.currentDate;
   }
 
+  isCompanyProject(): boolean {
+    return this.userProject?.project?.isCompany === true;
+  }
+
+  private loadCompanySummary(): void {
+    if (!this.isCompanyProject()) {
+      this.companySummary = null;
+      return;
+    }
+
+    this.companyInvoiceService.getSummary(this.projectId).subscribe({
+      next: summary => {
+        this.companySummary = summary;
+      },
+      error: () => {
+        this.companySummary = null;
+      }
+    });
+  }
+
   private fillData(date: Date): void {
+    this.loadCompanySummary();
     const selectedMonthStartDate = new Date(date.getFullYear(), date.getMonth(), 1);
     const selectedMonthEndDate = new Date(date.getFullYear(), date.getMonth() + 1, 1);
     const monthDates = Array.from({ length: 3 }, (_, index) => {
