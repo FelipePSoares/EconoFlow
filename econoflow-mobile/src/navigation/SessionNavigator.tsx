@@ -30,7 +30,8 @@ import { trace } from '../diagnostics/trace';
 export type SessionParamList = {
   BiometricGate: undefined;
   BiometricEnroll: undefined;
-  PinSetup: undefined;
+  /** `requireCurrentPin` is set when Profile opens the flow to change an existing PIN. */
+  PinSetup: { requireCurrentPin?: boolean } | undefined;
   PinEntry: undefined;
   Onboarding: undefined;
   Main: undefined;
@@ -98,4 +99,3 @@ function readStoredUnlock(): StoredUnlock {
   const { biometricEnabled } = useBiometricStore.getState();
   return { hasPin, biometricEnabled };
 }
-

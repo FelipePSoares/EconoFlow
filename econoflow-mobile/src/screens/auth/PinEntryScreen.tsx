@@ -14,41 +14,12 @@ import { useBiometricStore } from '../../store/biometricStore';
 import { GlassScreen } from '../../components/common/GlassScreen';
 import { GlassCard } from '../../components/common/GlassCard';
 import { ErrorBanner } from '../../components/common/ErrorBanner';
+import { PinDots, PinKeypad } from '../../components/auth/PinKeypad';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
 
 type Props = NativeStackScreenProps<SessionParamList, 'PinEntry'>;
 
 const MAX_ATTEMPTS = 5;
-
-const PinDots: React.FC<{ length: number; max: number }> = ({ length, max }) => (
-  <View style={styles.dotsRow}>
-    {Array.from({ length: max }, (_, i) => (
-      <View key={i} style={[styles.dot, i < length ? styles.dotFilled : styles.dotEmpty]} />
-    ))}
-  </View>
-);
-
-const KeyPad: React.FC<{ onDigit: (d: string) => void; onBackspace: () => void }> = ({ onDigit, onBackspace }) => {
-  const renderKey = (digit: string) => (
-    <TouchableOpacity key={digit} style={styles.key} onPress={() => onDigit(digit)} activeOpacity={0.6} testID={`pin-key-${digit}`}>
-      <Text style={styles.keyText}>{digit}</Text>
-    </TouchableOpacity>
-  );
-  return (
-    <View style={styles.keypad}>
-      <View style={styles.keypadRow}>{renderKey('1')}{renderKey('2')}{renderKey('3')}</View>
-      <View style={styles.keypadRow}>{renderKey('4')}{renderKey('5')}{renderKey('6')}</View>
-      <View style={styles.keypadRow}>{renderKey('7')}{renderKey('8')}{renderKey('9')}</View>
-      <View style={styles.keypadRow}>
-        <View style={styles.key} />
-        {renderKey('0')}
-        <TouchableOpacity style={styles.key} onPress={onBackspace} activeOpacity={0.6} testID="pin-key-backspace">
-          <MaterialCommunityIcons name="backspace-outline" size={24} color="#fff" />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
 
 export const PinEntryScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useTranslation();
@@ -175,7 +146,7 @@ export const PinEntryScreen: React.FC<Props> = ({ navigation }) => {
             sentence twice and an automation assertion on the text matched two views. Do not
             add a second rendering of `PinAttemptsRemaining`; `PinEntryScreen.test.tsx` pins
             that it appears exactly once. */}
-        <KeyPad onDigit={handleDigit} onBackspace={handleBackspace} />
+        <PinKeypad onDigit={handleDigit} onBackspace={handleBackspace} />
         {/* Back to the sensor: it is why this screen is here, and a user whose fingerprint
             works again must not be stuck on the keypad (#1052). */}
         {biometricEnabled && !entering && (
@@ -202,16 +173,8 @@ const styles = StyleSheet.create({
   iconWrap: { width: 96, height: 96, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   title: { fontSize: 24, fontWeight: '800', marginBottom: 8, textAlign: 'center' },
   subtitle: { fontSize: 14, fontWeight: '500', textAlign: 'center', marginBottom: 32, opacity: 0.7 },
-  dotsRow: { flexDirection: 'row', gap: 12, marginBottom: 24 },
-  dot: { width: 14, height: 14, borderRadius: 7 },
-  dotFilled: { backgroundColor: '#0f76a8' },
-  dotEmpty: { backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
   errorCard: { width: '100%', padding: 12, marginBottom: 12 },
   errorText: { color: '#e74c3c', fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  keypad: { width: '100%', maxWidth: 280, gap: 12 },
-  keypadRow: { flexDirection: 'row', justifyContent: 'space-around', gap: 12 },
-  key: { width: 72, height: 56, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
-  keyText: { color: '#fff', fontSize: 22, fontWeight: '700' },
   biometricRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 20, paddingVertical: 8 },
   biometricText: { fontSize: 14, fontWeight: '600' },
   forgotRow: { marginTop: 24, paddingVertical: 8 },

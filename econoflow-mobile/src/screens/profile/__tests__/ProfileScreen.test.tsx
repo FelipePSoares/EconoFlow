@@ -204,9 +204,10 @@ jest.mock('../../../hooks/useBiometricToggle', () => ({
   })),
 }));
 
+let mockHasPin = false;
 jest.mock('../../../store/pinStore', () => ({
   usePinStore: jest.fn((selector?: (s: { hasPin: boolean; clearPin: typeof mockClearPin }) => unknown) => {
-    const state = { hasPin: false, clearPin: mockClearPin };
+    const state = { hasPin: mockHasPin, clearPin: mockClearPin };
     return selector ? selector(state) : state;
   }),
 }));
@@ -229,11 +230,12 @@ jest.mock('@tanstack/react-query', () => ({
   useQueryClient: jest.fn(() => ({ clear: mockQueryClientClear })),
 }));
 
+const mockRootNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
   return {
     ...actual,
-    useNavigation: jest.fn(() => ({ navigate: jest.fn() })),
+    useNavigation: jest.fn(() => ({ navigate: mockRootNavigate })),
   };
 });
 
@@ -268,6 +270,8 @@ const pressAndSettle = async (element: Parameters<typeof fireEvent.press>[0]) =>
 };
 
 beforeEach(() => {
+  mockHasPin = false;
+  mockRootNavigate.mockReset();
   mockGetAppVersionInfo.mockReturnValue({ version: '1.0.0', build: '2' });
   const { useBiometricStore } = jest.requireMock('../../../store/biometricStore');
   useBiometricStore.mockReturnValue({ biometricEnabled: false, clearBiometric: mockClearBiometric });
@@ -846,6 +850,26 @@ describe('ProfileScreen – PIN settings', () => {
     await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
     expect(screen.getByTestId('row-ChangePin')).toBeTruthy();
   });
+
+  // #896: changing the PIN went straight to create/confirm and overwrote the old PIN
+  // without proving the customer knew it.
+  it('asks for the current PIN when a PIN is already set', async () => {
+    mockHasPin = true;
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    fireEvent.press(screen.getByTestId('row-ChangePin'));
+
+    expect(mockRootNavigate).toHaveBeenCalledWith('PinSetup', { requireCurrentPin: true });
+  });
+
+  it('goes straight to PIN creation when no PIN is set yet', async () => {
+    mockHasPin = false;
+    await render(<ProfileScreen navigation={mockNavigation} route={mockRoute} />);
+
+    fireEvent.press(screen.getByTestId('row-ChangePin'));
+
+    expect(mockRootNavigate).toHaveBeenCalledWith('PinSetup', { requireCurrentPin: false });
+  });
 });
 
 describe('ProfileScreen – the scroll view', () => {
@@ -893,7 +917,6 @@ describe('ProfileScreen – security and support', () => {
     expect(openUrlSpy).toHaveBeenCalledWith(securityPageUrl);
   });
 });
-
 
 
 

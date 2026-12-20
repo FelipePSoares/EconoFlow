@@ -14,6 +14,12 @@ jest.mock('../../../theme/useAuroraSkin', () => ({
   useAuroraSkin: () => ({ dark: false, ink: '#000', ink2: '#666', hair: '#ccc' }),
 }));
 
+jest.mock('../../../theme/useAppTheme', () => ({
+  useAppTheme: () => ({
+    colors: { primary: '#0f76a8', onSurface: '#0d2137', outline: '#ccc' },
+  }),
+}));
+
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: 'MaterialCommunityIcons' }));
 
 jest.mock('expo-linear-gradient', () => {
@@ -41,27 +47,39 @@ jest.mock('react-native-paper', () => {
 });
 
 const mockSetPin = jest.fn();
+const mockVerifyPin = jest.fn();
+let mockPinLength: number | null = 4;
 jest.mock('../../../store/pinStore', () => ({
   // The screen imports the length bounds from the store module, so the mock has to
   // provide them too — `undefined` would make the keypad's limit comparison false.
   PIN_LENGTH_MIN: 4,
   PIN_LENGTH_MAX: 6,
-  usePinStore: jest.fn((selector?: (s: { hasPin: boolean; setPin: typeof mockSetPin }) => unknown) => {
-    const state = { hasPin: false, setPin: mockSetPin };
+  usePinStore: jest.fn((selector?: (s: Record<string, unknown>) => unknown) => {
+    const state = {
+      hasPin: true,
+      pinLength: mockPinLength,
+      setPin: mockSetPin,
+      verifyPin: mockVerifyPin,
+    };
     return selector ? selector(state) : state;
   }),
 }));
 
 const mockReset = jest.fn();
 const mockReplace = jest.fn();
+const mockGoBack = jest.fn();
 const mockNavigation = {
   reset: mockReset,
   replace: mockReplace,
+  goBack: mockGoBack,
   // The continuation asks whether this screen is still the one in front before it moves
   // on: a dispatch from a settled promise must not race the screen it replaces (#1116).
   isFocused: () => true,
 } as unknown as React.ComponentProps<typeof PinSetupScreen>['navigation'];
 const mockRoute = {} as unknown as React.ComponentProps<typeof PinSetupScreen>['route'];
+const changeRoute = {
+  params: { requireCurrentPin: true },
+} as unknown as React.ComponentProps<typeof PinSetupScreen>['route'];
 
 async function tap(d: string) {
   await act(async () => {
@@ -72,6 +90,7 @@ async function tap(d: string) {
 describe('PinSetupScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPinLength = 4;
     // A stored answer that was held back by one case must not leak into the next: the
     // screen waits for it before it chooses a screen.
     const { useBiometricStore } = jest.requireActual('../../../store/biometricStore');
@@ -282,4 +301,100 @@ describe('PinSetupScreen', () => {
   });
 });
 
+describe('PinSetupScreen – changing the PIN', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPinLength = 4;
+    const { useBiometricStore } = jest.requireActual('../../../store/biometricStore');
+    useBiometricStore.persist.hasHydrated = () => true;
+  });
 
+  // #896: changing the PIN from Profile overwrote it without asking for the current one.
+  it('asks for the current PIN before letting the user pick a new one', async () => {
+    mockVerifyPin.mockResolvedValue(true);
+    mockSetPin.mockResolvedValue(undefined);
+    await act(async () => {
+      render(<PinSetupScreen navigation={mockNavigation} route={changeRoute} />);
+    });
+
+    expect(screen.getByTestId('pin-verify-title')).toBeTruthy();
+    expect(screen.queryByTestId('pin-create-title')).toBeNull();
+
+    await tap('1'); await tap('2'); await tap('3');
+    expect(mockVerifyPin).not.toHaveBeenCalled();
+
+    await tap('4');
+
+    await waitFor(() => expect(mockVerifyPin).toHaveBeenCalledWith('1234'));
+    await waitFor(() => expect(screen.getByTestId('pin-create-title')).toBeTruthy());
+  });
+
+  it('does not let the user create a new PIN when the current PIN is wrong', async () => {
+    mockVerifyPin.mockResolvedValue(false);
+    await act(async () => {
+      render(<PinSetupScreen navigation={mockNavigation} route={changeRoute} />);
+    });
+
+    await tap('9'); await tap('9'); await tap('9'); await tap('9');
+
+    await waitFor(() => expect(screen.getByText('PinCurrentIncorrect')).toBeTruthy());
+    expect(screen.getByTestId('pin-verify-title')).toBeTruthy();
+    expect(screen.queryByTestId('pin-create-title')).toBeNull();
+    expect(mockSetPin).not.toHaveBeenCalled();
+  });
+
+  it('replaces the PIN and returns to the previous screen after a valid change', async () => {
+    mockVerifyPin.mockResolvedValue(true);
+    mockSetPin.mockResolvedValue(undefined);
+    await act(async () => {
+      render(<PinSetupScreen navigation={mockNavigation} route={changeRoute} />);
+    });
+
+    await tap('1'); await tap('2'); await tap('3'); await tap('4');
+    await waitFor(() => expect(screen.getByTestId('pin-create-title')).toBeTruthy());
+
+    for (const d of ['5', '6', '7', '8']) await tap(d);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('pin-create-continue'));
+    });
+    await waitFor(() => expect(screen.getByTestId('pin-confirm-title')).toBeTruthy());
+
+    for (const d of ['5', '6', '7', '8']) await tap(d);
+
+    await waitFor(() => {
+      expect(mockSetPin).toHaveBeenCalledWith('5678');
+      expect(mockGoBack).toHaveBeenCalledTimes(1);
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('does not ask for the current PIN during first-time setup', async () => {
+    await act(async () => {
+      render(<PinSetupScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+
+    expect(screen.getByTestId('pin-create-title')).toBeTruthy();
+    expect(screen.queryByTestId('pin-verify-title')).toBeNull();
+    expect(mockVerifyPin).not.toHaveBeenCalled();
+  });
+
+  it('accepts a current PIN saved before its length was recorded', async () => {
+    mockPinLength = null;
+    mockVerifyPin.mockImplementation(async (pin: string) => pin === '12345');
+    await act(async () => {
+      render(<PinSetupScreen navigation={mockNavigation} route={changeRoute} />);
+    });
+
+    await tap('1'); await tap('2'); await tap('3'); await tap('4');
+
+    await waitFor(() => expect(mockVerifyPin).toHaveBeenCalledWith('1234'));
+    // Four digits proved nothing when the stored PIN may be longer: no error and no advance.
+    expect(screen.queryByText('PinCurrentIncorrect')).toBeNull();
+    expect(screen.getByTestId('pin-verify-title')).toBeTruthy();
+
+    await tap('5');
+
+    await waitFor(() => expect(mockVerifyPin).toHaveBeenLastCalledWith('12345'));
+    await waitFor(() => expect(screen.getByTestId('pin-create-title')).toBeTruthy());
+  });
+});

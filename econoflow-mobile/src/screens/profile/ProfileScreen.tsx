@@ -527,7 +527,7 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
             label={t('PinChangeLabel') ?? 'App PIN'}
             value={hasPin ? (t('LabelEnabled') ?? 'On') : (t('LabelDisabled') ?? 'Off')}
             valueColor={hasPin ? '#0e9f6e' : undefined}
-            onPress={() => rootNavigation.navigate('PinSetup')}
+            onPress={() => rootNavigation.navigate('PinSetup', { requireCurrentPin: hasPin })}
             testID="row-ChangePin"
           />
           <SettingRow
