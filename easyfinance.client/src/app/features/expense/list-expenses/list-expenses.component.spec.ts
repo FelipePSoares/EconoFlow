@@ -1,11 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NavigationEnd, Router } from '@angular/router';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Subject, of, EMPTY } from 'rxjs';
+import { SwipeDeleteRowComponent } from '../../../core/components/swipe-delete-row/swipe-delete-row.component';
 import { CategoryService } from '../../../core/services/category.service';
 import { CurrentDateService } from '../../../core/services/current-date.service';
 import { GlobalService } from '../../../core/services/global.service';
@@ -63,6 +66,8 @@ describe('ListExpensesComponent', () => {
   let dialogMock: jasmine.SpyObj<MatDialog>;
   let snackBarMock: jasmine.SpyObj<MatSnackBar>;
   let userProjectSubject: BehaviorSubject<any>;
+  let breakpointState: BehaviorSubject<BreakpointState>;
+  let breakpointObserverMock: jasmine.SpyObj<BreakpointObserver>;
 
   beforeEach(async () => {
     const routerEvents = new BehaviorSubject(new NavigationEnd(
@@ -112,6 +117,13 @@ describe('ListExpensesComponent', () => {
     dialogMock = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
     dialogMock.open.and.returnValue({ afterClosed: () => of(false) } as any);
 
+    breakpointState = new BehaviorSubject<BreakpointState>({
+      matches: true,
+      breakpoints: { '(min-width: 720.01px)': true }
+    });
+    breakpointObserverMock = jasmine.createSpyObj<BreakpointObserver>('BreakpointObserver', ['observe']);
+    breakpointObserverMock.observe.and.returnValue(breakpointState.asObservable());
+
     await TestBed.configureTestingModule({
       imports: [
         ListExpensesComponent
@@ -121,6 +133,7 @@ describe('ListExpensesComponent', () => {
         { provide: Router, useValue: routerMock },
         { provide: MatDialog, useValue: dialogMock },
         { provide: MatSnackBar, useValue: snackBarMock },
+        { provide: BreakpointObserver, useValue: breakpointObserverMock },
         { provide: ExpenseService, useValue: expenseServiceMock },
         { provide: CategoryService, useValue: categoryServiceMock },
         {
@@ -151,7 +164,8 @@ describe('ListExpensesComponent', () => {
 
     const translateService = TestBed.inject(TranslateService);
     translateService.setTranslation('en', {
-      RefundedSummary: 'Refunded {{refunded}} - Net {{net}}'
+      RefundedSummary: 'Refunded {{refunded}} - Net {{net}}',
+      ButtonDelete: 'Delete'
     });
     translateService.use('en');
 
@@ -447,6 +461,197 @@ describe('ListExpensesComponent', () => {
 
       expect(expenseServiceMock.restoreRefund).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1', 'refund-1');
       expect(expenseServiceMock.get).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('responsive delete action', () => {
+    function renderExpenses(...expenses: ExpenseDto[]): void {
+      (component as any).expenses.next(expenses);
+      fixture.detectChanges();
+    }
+
+    function swipeRows(): SwipeDeleteRowComponent[] {
+      return fixture.debugElement
+        .queryAll(By.directive(SwipeDeleteRowComponent))
+        .map(row => row.componentInstance as SwipeDeleteRowComponent);
+    }
+
+    function query(testId: string): HTMLElement | null {
+      return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+    }
+
+    it('should observe the 720px breakpoint on init', () => {
+      expect(breakpointObserverMock.observe).toHaveBeenCalledWith('(min-width: 720.01px)');
+    });
+
+    it('should show a delete button beside the move and refund buttons above 720px', () => {
+      renderExpenses(makeExpense());
+
+      const deleteButton = query('delete-expense-button');
+      expect(deleteButton).not.toBeNull();
+      expect(deleteButton?.closest('.btn-group')?.querySelector('button[name="move"]')).not.toBeNull();
+      expect(deleteButton?.closest('.btn-group')?.querySelector('[data-testid="add-refund-action"]')).not.toBeNull();
+      expect(deleteButton?.getAttribute('aria-label')).toBe('Delete');
+      expect(deleteButton?.getAttribute('title')).toBe('Delete');
+      expect(deleteButton?.querySelector('i.bi-trash')).not.toBeNull();
+    });
+
+    it('should delete the expense when the wide-screen delete button is clicked', () => {
+      renderExpenses(makeExpense());
+
+      query('delete-expense-button')?.click();
+      fixture.detectChanges();
+
+      expect(expenseServiceMock.remove).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1');
+      expect(snackBarMock.open).toHaveBeenCalled();
+    });
+
+    it('should disable swipe-to-delete above 720px', () => {
+      renderExpenses(makeExpense());
+
+      expect(swipeRows().length).toBe(1);
+      expect(swipeRows().every(row => row.disabled)).toBeTrue();
+    });
+
+    it('should keep swipe-to-delete and hide the delete button at 720px or below', () => {
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      renderExpenses(makeExpense());
+
+      expect(query('delete-expense-button')).toBeNull();
+      expect(swipeRows().length).toBe(1);
+      expect(swipeRows().every(row => row.disabled)).toBeFalse();
+    });
+
+    it('should follow viewport changes across the breakpoint', () => {
+      renderExpenses(makeExpense());
+      expect(query('delete-expense-button')).not.toBeNull();
+      expect(swipeRows()[0].disabled).toBeTrue();
+
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      fixture.detectChanges();
+      expect(query('delete-expense-button')).toBeNull();
+      expect(swipeRows()[0].disabled).toBeFalse();
+
+      breakpointState.next({
+        matches: true,
+        breakpoints: { '(min-width: 720.01px)': true }
+      });
+      fixture.detectChanges();
+      expect(query('delete-expense-button')).not.toBeNull();
+      expect(swipeRows()[0].disabled).toBeTrue();
+    });
+
+    it('should close an open swipe row when the viewport becomes wide', () => {
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      renderExpenses(makeExpense());
+      const row = swipeRows()[0];
+      row.offset.set(-70);
+      row.isOpen.set(true);
+
+      breakpointState.next({
+        matches: true,
+        breakpoints: { '(min-width: 720.01px)': true }
+      });
+      fixture.detectChanges();
+
+      expect(row.offset()).toBe(0);
+      expect(row.isOpen()).toBeFalse();
+    });
+
+    it('should not show delete controls or enable swipe for viewers', () => {
+      userProjectSubject.next({
+        role: 'Viewer',
+        project: { id: 'project-1', name: 'Project One' }
+      });
+      fixture.detectChanges();
+      renderExpenses(makeExpense());
+
+      expect(query('delete-expense-button')).toBeNull();
+      expect(swipeRows().every(row => row.disabled)).toBeTrue();
+    });
+
+    it('should show item and refund delete buttons on wide screens', () => {
+      const item = makeItem();
+      const refund = makeRefund();
+      const expense = makeExpense({ items: [item], refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      renderExpenses(expense);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      expect(query('delete-sub-expense-button')).not.toBeNull();
+      expect(query('delete-refund-button')).not.toBeNull();
+      expect(swipeRows().length).toBe(3);
+      expect(swipeRows().every(row => row.disabled)).toBeTrue();
+    });
+
+    it('should delete an item from the wide-screen item delete button', () => {
+      const item = makeItem();
+      const expense = makeExpense({ items: [item] });
+      renderExpenses(expense);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      query('delete-sub-expense-button')?.click();
+      fixture.detectChanges();
+
+      expect(expenseServiceMock.removeItem).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1', 'item-1');
+      expect(snackBarMock.open).toHaveBeenCalled();
+    });
+
+    it('should delete a refund from the wide-screen refund delete button', () => {
+      const refund = makeRefund();
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      renderExpenses(expense);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      query('delete-refund-button')?.click();
+      fixture.detectChanges();
+
+      expect(expenseServiceMock.removeRefund).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1', 'refund-1');
+      expect(snackBarMock.open).toHaveBeenCalled();
+    });
+
+    it('should keep item and refund swipe-to-delete at 720px or below', () => {
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      const item = makeItem();
+      const refund = makeRefund();
+      const expense = makeExpense({ items: [item], refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      renderExpenses(expense);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      expect(query('delete-sub-expense-button')).toBeNull();
+      expect(query('delete-refund-button')).toBeNull();
+      expect(swipeRows().length).toBe(3);
+      expect(swipeRows().every(row => row.disabled)).toBeFalse();
+    });
+
+    it('should not show delete buttons or enable swipe for archived categories', () => {
+      component.isArchived = true;
+      const item = makeItem();
+      const refund = makeRefund();
+      const expense = makeExpense({ items: [item], refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      renderExpenses(expense);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      expect(query('delete-expense-button')).toBeNull();
+      expect(query('delete-sub-expense-button')).toBeNull();
+      expect(query('delete-refund-button')).toBeNull();
+      expect(swipeRows().every(row => row.disabled)).toBeTrue();
     });
   });
 });

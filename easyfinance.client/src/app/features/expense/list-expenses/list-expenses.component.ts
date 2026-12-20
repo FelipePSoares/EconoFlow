@@ -1,6 +1,7 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
 import { Component, DestroyRef, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { DateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatCardModule } from '@angular/material/card';
@@ -30,6 +31,9 @@ import { AddRefundComponent } from '../add-refund/add-refund.component';
 import { ExpenseDto } from '../models/expense-dto';
 import { ExpenseItemDto } from '../models/expense-item-dto';
 import { RefundDto } from '../models/refund-dto';
+
+// Matches CSS viewport widths strictly greater than 720px, including fractional widths.
+const WIDE_SCREEN_MEDIA_QUERY = '(min-width: 720.01px)';
 
 @Component({
   selector: 'app-list-expenses',
@@ -67,6 +71,7 @@ export class ListExpensesComponent implements OnInit {
   private dateAdapter = inject(DateAdapter<Date>);
   private destroyRef = inject(DestroyRef);
   private currencyFormatPipe = inject(CurrencyFormatPipe);
+  private breakpointObserver = inject(BreakpointObserver);
 
   private expandedExpenses: Set<string> = new Set<string>();
 
@@ -84,6 +89,7 @@ export class ListExpensesComponent implements OnInit {
   isCreatingExpense = false;
   editingExpenseId: string | null = null;
   movingExpenseId: string | null = null;
+  isWideScreen = false;
   creatingSubExpenseParentId: string | null = null;
   editingSubExpense: { parentId: string, subExpenseId: string } | null = null;
   movingSubExpense: { parentId: string, subExpenseId: string } | null = null;
@@ -97,6 +103,13 @@ export class ListExpensesComponent implements OnInit {
   categoryId!: string;
 
   ngOnInit(): void {
+    this.breakpointObserver
+      .observe(WIDE_SCREEN_MEDIA_QUERY)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(state => {
+        this.isWideScreen = state.matches;
+      });
+
     this.hadModalOutlet = this.hasModalOutlet(this.router.url);
 
     this.dateAdapter.setLocale(this.globalService.currentLanguage);

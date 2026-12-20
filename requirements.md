@@ -109,6 +109,9 @@ An **Expense** belongs to a Category and records actual or planned spending.
 
 #### 2.4.1 CRUD
 - Users shall create, read, update (JSON Patch), and delete expenses.
+- In the web expense list, viewports wider than 720px show an explicit delete button
+  next to the row actions for expenses, expense items and refunds and disable
+  swipe-to-delete; at 720px or narrower, swipe-to-delete remains the delete action.
 - Required fields: `Name`, `Date`, `Amount` (or computed from items), `Budget`.
 - `Date` must not be more than 5 years in the past.
 - An expense with a future `Date` and `Amount > 0` shall be rejected (planned expenses must have amount = 0 until the date passes).
@@ -152,6 +155,9 @@ An **Expense** belongs to a Category and records actual or planned spending.
 An **Income** belongs to a Project (not a category) and records money received.
 
 - Users shall create, read, update (JSON Patch), and delete incomes.
+- In the web income list, viewports wider than 720px show an explicit delete button
+  next to the edit action and disable swipe-to-delete; at 720px or narrower,
+  swipe-to-delete remains the delete action.
 - Required fields: `Name`, `Date`, `Amount`.
 - An income with a future `Date` (`> tomorrow`) and `Amount > 0` shall be rejected.
 - Income records shall be filterable by date range or by year.

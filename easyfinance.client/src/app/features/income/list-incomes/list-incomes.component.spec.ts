@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NavigationEnd, Router } from '@angular/router';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideTranslateService } from '@ngx-translate/core';
+import { By } from '@angular/platform-browser';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Subject, of, EMPTY } from 'rxjs';
 import { PlanType } from '../../../core/enums/plan-type';
 import { Plan } from '../../../core/models/plan';
@@ -15,6 +17,7 @@ import { IncomeService } from '../../../core/services/income.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { ProjectService } from '../../../core/services/project.service';
 import { PageModalComponent } from '../../../core/components/page-modal/page-modal.component';
+import { SwipeDeleteRowComponent } from '../../../core/components/swipe-delete-row/swipe-delete-row.component';
 import { IncomeDto } from '../models/income-dto';
 import { PlanAllocationDialogComponent } from '../plan-allocation-dialog/plan-allocation-dialog.component';
 import { ListIncomesComponent } from './list-incomes.component';
@@ -49,6 +52,8 @@ describe('ListIncomesComponent', () => {
   let planServiceMock: jasmine.SpyObj<PlanService>;
   let dialogMock: jasmine.SpyObj<MatDialog>;
   let snackBarMock: jasmine.SpyObj<MatSnackBar>;
+  let breakpointState: BehaviorSubject<BreakpointState>;
+  let breakpointObserverMock: jasmine.SpyObj<BreakpointObserver>;
 
   beforeEach(async () => {
     const routerEvents = new BehaviorSubject(new NavigationEnd(
@@ -102,6 +107,13 @@ describe('ListIncomesComponent', () => {
       afterClosed: () => of(false)
     } as any);
 
+    breakpointState = new BehaviorSubject<BreakpointState>({
+      matches: true,
+      breakpoints: { '(min-width: 720.01px)': true }
+    });
+    breakpointObserverMock = jasmine.createSpyObj<BreakpointObserver>('BreakpointObserver', ['observe']);
+    breakpointObserverMock.observe.and.returnValue(breakpointState.asObservable());
+
     await TestBed.configureTestingModule({
       imports: [
         ListIncomesComponent
@@ -120,6 +132,10 @@ describe('ListIncomesComponent', () => {
         {
           provide: MatSnackBar,
           useValue: snackBarMock
+        },
+        {
+          provide: BreakpointObserver,
+          useValue: breakpointObserverMock
         },
         {
           provide: IncomeService,
@@ -162,6 +178,10 @@ describe('ListIncomesComponent', () => {
         ...provideTranslateService()
       ]
     }).compileComponents();
+
+    const translateService = TestBed.inject(TranslateService);
+    translateService.setTranslation('en', { ButtonDelete: 'Delete' });
+    translateService.use('en');
 
     fixture = TestBed.createComponent(ListIncomesComponent);
     component = fixture.componentInstance;
@@ -363,6 +383,120 @@ describe('ListIncomesComponent', () => {
       ]);
       expect(incomeServiceMock.getAttachmentDownloadUrl).toHaveBeenCalledWith('project-1', 'income-1', 'att-1');
       expect(incomeServiceMock.getAttachmentDownloadUrl).toHaveBeenCalledWith('project-1', 'income-1', 'att-2');
+    });
+  });
+
+  describe('responsive delete action', () => {
+    function renderIncomes(...incomes: IncomeDto[]): void {
+      (component as any).incomes.next(incomes);
+      fixture.detectChanges();
+    }
+
+    function swipeRows(): SwipeDeleteRowComponent[] {
+      return fixture.debugElement
+        .queryAll(By.directive(SwipeDeleteRowComponent))
+        .map(row => row.componentInstance as SwipeDeleteRowComponent);
+    }
+
+    function query(testId: string): HTMLElement | null {
+      return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+    }
+
+    it('should observe the 720px breakpoint on init', () => {
+      expect(breakpointObserverMock.observe).toHaveBeenCalledWith('(min-width: 720.01px)');
+    });
+
+    it('should show a delete button beside the edit action above 720px', () => {
+      renderIncomes(makeIncome());
+
+      const deleteButton = query('delete-income-button');
+      expect(deleteButton).not.toBeNull();
+      expect(deleteButton?.closest('.list-group-item')?.querySelector('button[name="edit"]')).not.toBeNull();
+      expect(deleteButton?.getAttribute('aria-label')).toBe('Delete');
+      expect(deleteButton?.getAttribute('title')).toBe('Delete');
+      expect(deleteButton?.querySelector('i.bi-trash')).not.toBeNull();
+    });
+
+    it('should delete the income when the wide-screen delete button is clicked', () => {
+      renderIncomes(makeIncome());
+
+      query('delete-income-button')?.click();
+      fixture.detectChanges();
+
+      expect(incomeServiceMock.remove).toHaveBeenCalledWith('project-1', 'income-1');
+      expect(snackBarMock.open).toHaveBeenCalled();
+    });
+
+    it('should disable swipe-to-delete above 720px', () => {
+      renderIncomes(makeIncome());
+
+      expect(swipeRows().length).toBe(1);
+      expect(swipeRows().every(row => row.disabled)).toBeTrue();
+    });
+
+    it('should keep swipe-to-delete and hide the delete button at 720px or below', () => {
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      renderIncomes(makeIncome());
+
+      expect(query('delete-income-button')).toBeNull();
+      expect(swipeRows().length).toBe(1);
+      expect(swipeRows().every(row => row.disabled)).toBeFalse();
+    });
+
+    it('should follow viewport changes across the breakpoint', () => {
+      renderIncomes(makeIncome());
+      expect(query('delete-income-button')).not.toBeNull();
+      expect(swipeRows()[0].disabled).toBeTrue();
+
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      fixture.detectChanges();
+      expect(query('delete-income-button')).toBeNull();
+      expect(swipeRows()[0].disabled).toBeFalse();
+
+      breakpointState.next({
+        matches: true,
+        breakpoints: { '(min-width: 720.01px)': true }
+      });
+      fixture.detectChanges();
+      expect(query('delete-income-button')).not.toBeNull();
+      expect(swipeRows()[0].disabled).toBeTrue();
+    });
+
+    it('should close an open swipe row when the viewport becomes wide', () => {
+      breakpointState.next({
+        matches: false,
+        breakpoints: { '(min-width: 720.01px)': false }
+      });
+      renderIncomes(makeIncome());
+      const row = swipeRows()[0];
+      row.offset.set(-70);
+      row.isOpen.set(true);
+
+      breakpointState.next({
+        matches: true,
+        breakpoints: { '(min-width: 720.01px)': true }
+      });
+      fixture.detectChanges();
+
+      expect(row.offset()).toBe(0);
+      expect(row.isOpen()).toBeFalse();
+    });
+
+    it('should not show delete controls or enable swipe for viewers', () => {
+      component.userProject = {
+        role: 'Viewer',
+        project: { id: 'project-1', name: 'Project One' }
+      } as any;
+      renderIncomes(makeIncome());
+
+      expect(query('delete-income-button')).toBeNull();
+      expect(swipeRows().every(row => row.disabled)).toBeTrue();
     });
   });
 });

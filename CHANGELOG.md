@@ -32,6 +32,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **Expenses (#699):** budget bars, charts, latest transactions and the web/mobile
   expense lists now reflect refunded and net amounts; an expense can no longer be
   edited below its already-refunded total.
+- **Web:** on viewports wider than 720px, the expense and income lists show an
+  explicit delete button beside their row actions (including expense items and
+  refunds); narrower viewports keep swipe-to-delete.
 
 ## [1.1.72] - 2026-12-19
 

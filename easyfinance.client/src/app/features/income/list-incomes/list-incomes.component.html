@@ -34,7 +34,7 @@
                   </div>
                 } @else {
                   <app-swipe-delete-row
-                    [disabled]="!canAddOrEdit()"
+                    [disabled]="!canAddOrEdit() || isWideScreen"
                     actionIcon="trash"
                     (actionTriggered)="swipeDelete(income)">
                     <div class="d-flex w-100 justify-content-between align-items-center px-3 py-1">
@@ -85,6 +85,18 @@
                           [attr.aria-label]="'ButtonEditIncome' | translate">
                           <i class="bi bi-pencil-square"></i>
                         </button>
+                        @if (isWideScreen) {
+                          <button
+                            type="button"
+                            name="delete"
+                            class="btn btn-outline-danger btn-sm ms-1"
+                            data-testid="delete-income-button"
+                            [attr.aria-label]="'ButtonDelete' | translate"
+                            [title]="'ButtonDelete' | translate"
+                            (click)="swipeDelete(income)">
+                            <i class="bi bi-trash"></i>
+                          </button>
+                        }
                       }
                     </div>
                   </app-swipe-delete-row>

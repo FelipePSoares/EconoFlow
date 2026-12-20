@@ -8,6 +8,8 @@
     <button class="swipe-action-btn"
       [class.swipe-action-delete]="actionIcon === 'trash'"
       [class.swipe-action-archive]="actionIcon === 'archive'"
+      [disabled]="disabled"
+      [attr.aria-label]="(actionIcon === 'trash' ? 'ButtonDelete' : 'ButtonArchive') | translate"
       (click)="triggerAction()"
       type="button">
       <i class="bi" [class.bi-trash]="actionIcon === 'trash'" [class.bi-archive]="actionIcon === 'archive'"></i>

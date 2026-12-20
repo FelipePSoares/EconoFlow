@@ -1,6 +1,7 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
 import { Component, DestroyRef, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { DateAdapter } from '@angular/material/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialogRef } from '@angular/material/dialog';
@@ -27,6 +28,9 @@ import { AddIncomeComponent } from '../add-income/add-income.component';
 import { PlanAllocationDialogComponent } from '../plan-allocation-dialog/plan-allocation-dialog.component';
 import { IncomeDto } from '../models/income-dto';
 import { Attachment } from '../../../core/models/attachment';
+
+// Matches CSS viewport widths strictly greater than 720px, including fractional widths.
+const WIDE_SCREEN_MEDIA_QUERY = '(min-width: 720.01px)';
 
 @Component({
   selector: 'app-list-incomes',
@@ -60,6 +64,7 @@ export class ListIncomesComponent implements OnInit {
   private currentDateService = inject(CurrentDateService);
   private dateAdapter = inject(DateAdapter<Date>);
   private destroyRef = inject(DestroyRef);
+  private breakpointObserver = inject(BreakpointObserver);
 
   private incomes = new BehaviorSubject<IncomeDto[]>([]);
 
@@ -67,6 +72,7 @@ export class ListIncomesComponent implements OnInit {
 
   isCreatingIncome = false;
   editingIncomeId: string | null = null;
+  isWideScreen = false;
   currentLanguage = this.globalService.currentLanguage;
   userProject!: UserProjectDto;
 
@@ -74,6 +80,13 @@ export class ListIncomesComponent implements OnInit {
   projectId!: string;
 
   ngOnInit(): void {
+    this.breakpointObserver
+      .observe(WIDE_SCREEN_MEDIA_QUERY)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(state => {
+        this.isWideScreen = state.matches;
+      });
+
     this.hadModalOutlet = this.hasModalOutlet(this.router.url);
 
     this.dateAdapter.setLocale(this.globalService.currentLanguage);

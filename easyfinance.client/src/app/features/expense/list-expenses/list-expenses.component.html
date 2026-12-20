@@ -34,7 +34,7 @@
                   </div>
                 } @else {
                   <app-swipe-delete-row
-                    [disabled]="!canAddOrEdit() || isArchived"
+                    [disabled]="!canAddOrEdit() || isArchived || isWideScreen"
                     actionIcon="trash"
                     (actionTriggered)="swipeDeleteExpense(expense)">
                     <div class="d-flex align-items-center expense-item px-3">
@@ -72,6 +72,18 @@
                                   [title]="'ButtonAddRefund' | translate"
                                   (click)="startCreateRefund(expense)">
                                   <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                              }
+                              @if (isWideScreen && !isArchived) {
+                                <button
+                                  type="button"
+                                  name="delete"
+                                  class="btn btn-outline-danger"
+                                  data-testid="delete-expense-button"
+                                  [attr.aria-label]="'ButtonDelete' | translate"
+                                  [title]="'ButtonDelete' | translate"
+                                  (click)="swipeDeleteExpense(expense)">
+                                  <i class="bi bi-trash"></i>
                                 </button>
                               }
                             </div>
@@ -141,7 +153,7 @@
                         </app-expense-item>
                       } @else {
                         <app-swipe-delete-row
-                          [disabled]="!canAddOrEdit() || isArchived"
+                          [disabled]="!canAddOrEdit() || isArchived || isWideScreen"
                           actionIcon="trash"
                           (actionTriggered)="swipeDeleteSubExpense(expense, subExpense)">
                           <div class="d-flex align-items-center mb-2">
@@ -204,6 +216,18 @@
                                   (click)="startMoveSubExpense(expense, subExpense)">
                                   <i class="bi bi-arrow-left-right"></i>
                                 </button>
+                                @if (isWideScreen && !isArchived) {
+                                  <button
+                                    type="button"
+                                    name="delete-sub"
+                                    class="btn btn-outline-danger"
+                                    data-testid="delete-sub-expense-button"
+                                    [attr.aria-label]="'ButtonDelete' | translate"
+                                    [title]="'ButtonDelete' | translate"
+                                    (click)="swipeDeleteSubExpense(expense, subExpense)">
+                                    <i class="bi bi-trash"></i>
+                                  </button>
+                                }
                               </div>
                             }
                           </div>
@@ -249,7 +273,7 @@
                           </app-refund>
                         } @else {
                           <app-swipe-delete-row
-                            [disabled]="!canManageRefunds()"
+                            [disabled]="!canManageRefunds() || isWideScreen"
                             actionIcon="trash"
                             (actionTriggered)="swipeDeleteRefund(expense, refund)">
                             <div class="d-flex align-items-center mb-2 refund-row" data-testid="expense-refund-row">
@@ -279,6 +303,18 @@
                                     (click)="startEditRefund(expense, refund)">
                                     <i class="bi bi-pencil-square"></i>
                                   </button>
+                                  @if (isWideScreen) {
+                                    <button
+                                      type="button"
+                                      name="delete-refund"
+                                      class="btn btn-outline-danger"
+                                      data-testid="delete-refund-button"
+                                      [attr.aria-label]="'ButtonDelete' | translate"
+                                      [title]="'ButtonDelete' | translate"
+                                      (click)="swipeDeleteRefund(expense, refund)">
+                                      <i class="bi bi-trash"></i>
+                                    </button>
+                                  }
                                 </div>
                               }
                             </div>
