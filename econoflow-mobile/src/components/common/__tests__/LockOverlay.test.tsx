@@ -15,6 +15,12 @@ jest.mock('../../../theme/useAuroraSkin', () => ({
   useAuroraSkin: () => ({ dark: false, ink: '#000', ink2: '#666', hair: '#ccc' }),
 }));
 
+jest.mock('../../../theme/useAppTheme', () => ({
+  useAppTheme: () => ({
+    colors: { primary: '#0f76a8', onSurface: '#0d2137', outline: '#ccc' },
+  }),
+}));
+
 jest.mock('@expo/vector-icons', () => ({
   MaterialCommunityIcons: 'MaterialCommunityIcons',
 }));

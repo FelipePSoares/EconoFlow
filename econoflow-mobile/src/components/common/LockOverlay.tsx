@@ -16,88 +16,15 @@ import {
 import { GlassScreen } from './GlassScreen';
 import { GlassCard } from './GlassCard';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
+import { PinDots, PinKeypad } from '../auth/PinKeypad';
+import {
+  MAX_BIOMETRIC_FAILURES,
+  checkBiometricDevice,
+  promptBiometric,
+} from '../../utils/biometricPrompt';
 
 const PIN_LENGTH_MAX = 6;
 const MAX_ATTEMPTS = 5;
-const MAX_BIOMETRIC_FAILURES = 3;
-
-/**
- * Outcomes of `authenticateAsync` that end the prompt without the customer answering it.
- *
- * The sensor was never read, so nothing was proved against the customer: the app keeps the
- * lock (it is what dismissed the prompt) and asks again when it is back in front. A real
- * refusal (`authentication_failed`, `lockout`) still counts, and enough of them hand the
- * lock to the keypad.
- */
-const COMPLETED_WITHOUT_ANSWER: ReadonlySet<string> = new Set([
-  'system_cancel',
-  'app_cancel',
-  'user_cancel',
-  'user_fallback',
-]);
-
-/**
- * `styles` is a `const` declared at the bottom of this module. `PinDots` and `KeyPad` are
- * defined above it but only run while rendering, which is after module evaluation — so
- * they may reference it safely. Anything that runs **during** evaluation (a component
- * created eagerly, for example) must not.
- */
-
-const PinDots: React.FC<{ length: number; max: number }> = ({ length, max }) => (
-  <View style={styles.dotsRow}>
-    {Array.from({ length: max }, (_, i) => (
-      <View
-        key={i}
-        style={[styles.dot, i < length ? styles.dotFilled : styles.dotEmpty]}
-      />
-    ))}
-  </View>
-);
-
-const KeyPad: React.FC<{
-  onDigit: (d: string) => void;
-  onBackspace: () => void;
-  disabled?: boolean;
-}> = ({ onDigit, onBackspace, disabled }) => {
-  const renderKey = (digit: string) => (
-    <TouchableOpacity
-      key={digit}
-      style={styles.key}
-      onPress={() => onDigit(digit)}
-      disabled={disabled}
-      activeOpacity={0.6}
-      testID={`pin-key-${digit}`}
-    >
-      <Text style={styles.keyText}>{digit}</Text>
-    </TouchableOpacity>
-  );
-
-  return (
-    <View style={styles.keypad}>
-      <View style={styles.keypadRow}>
-        {renderKey('1')}{renderKey('2')}{renderKey('3')}
-      </View>
-      <View style={styles.keypadRow}>
-        {renderKey('4')}{renderKey('5')}{renderKey('6')}
-      </View>
-      <View style={styles.keypadRow}>
-        {renderKey('7')}{renderKey('8')}{renderKey('9')}
-      </View>
-      <View style={styles.keypadRow}>
-        <View style={styles.key} />
-        {renderKey('0')}
-        <TouchableOpacity
-          style={styles.key}
-          onPress={onBackspace}
-          disabled={disabled}
-          activeOpacity={0.6}
-        >
-          <MaterialCommunityIcons name="backspace-outline" size={24} color="#fff" />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
 
 export const LockOverlay: React.FC = () => {
   const { t } = useTranslation();
@@ -149,33 +76,23 @@ export const LockOverlay: React.FC = () => {
     inFlightRef.current = true;
     const attempt = ++attemptIdRef.current;
     try {
-      // The two native checks get their own guard: a module that cannot answer is the same
-      // outcome for the user as "no sensor on this device", and must land on the PIN.
-      let canPrompt = false;
-      try {
-        const hasHardware = await LocalAuthentication.hasHardwareAsync();
-        canPrompt = hasHardware && await LocalAuthentication.isEnrolledAsync();
-      } catch {
-        canPrompt = false;
-      }
+      // The device checks are shared with the unlock gate, so "no sensor" and "no answer"
+      // are classified the same way everywhere.
+      const device = await checkBiometricDevice();
       if (!mountedRef.current || attempt !== attemptIdRef.current) return;
       if (!isSessionPromptAllowed()) return;
 
-      if (!canPrompt) {
+      if (!device.checked || !device.hasHardware || !device.isEnrolled) {
         // No sensor to use: the PIN is the lock by itself, no attempt spent.
         setBiometricAttempts(MAX_BIOMETRIC_FAILURES);
         setMode('pin');
         return;
       }
 
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: t('BiometricPromptReason'),
-        cancelLabel: t('ButtonCancel'),
-        disableDeviceFallback: false,
-      });
+      const outcome = await promptBiometric(t('BiometricPromptReason'), t('ButtonCancel'));
       if (!mountedRef.current || attempt !== attemptIdRef.current) return;
 
-      if (result.success) {
+      if (outcome === 'success') {
         setUnlocked();
         return;
       }
@@ -184,14 +101,10 @@ export const LockOverlay: React.FC = () => {
       // while it was up, or a system screen covered it — is not a failed attempt: the app is
       // still locked, and spending one of the three attempts would push a quick switch-back
       // onto the keypad. Coming back to the foreground asks again instead.
-      if (COMPLETED_WITHOUT_ANSWER.has(result.error ?? '')) return;
+      if (outcome === 'cancelled') return;
 
       setBiometricAttempts((previous) => previous + 1);
       setMode('pin');
-    } catch {
-      if (mountedRef.current && attempt === attemptIdRef.current) {
-        setBiometricAttempts((previous) => previous + 1);
-      }
     } finally {
       if (attempt === attemptIdRef.current) inFlightRef.current = false;
     }
@@ -356,7 +269,7 @@ export const LockOverlay: React.FC = () => {
           {showKeypad && (
             <>
               <View testID="pin-keypad">
-                <KeyPad onDigit={handleDigit} onBackspace={handleBackspace} />
+                <PinKeypad onDigit={handleDigit} onBackspace={handleBackspace} />
               </View>
 
               <PinDots length={pin.length} max={PIN_LENGTH_MAX} />
@@ -445,24 +358,6 @@ const styles = StyleSheet.create({
     marginBottom: 32,
     opacity: 0.7,
   },
-  dotsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 24,
-  },
-  dot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-  },
-  dotFilled: {
-    backgroundColor: '#0f76a8',
-  },
-  dotEmpty: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
   errorCard: {
     width: '100%',
     padding: 12,
@@ -497,29 +392,6 @@ const styles = StyleSheet.create({
   },
   retryText: {
     fontSize: 15,
-    fontWeight: '700',
-  },
-  keypad: {
-    width: '100%',
-    maxWidth: 280,
-    gap: 12,
-  },
-  keypadRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    gap: 12,
-  },
-  key: {
-    width: 72,
-    height: 56,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyText: {
-    color: '#fff',
-    fontSize: 22,
     fontWeight: '700',
   },
   biometricRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 20, paddingVertical: 8 },

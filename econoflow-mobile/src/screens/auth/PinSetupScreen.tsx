@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,53 +11,33 @@ import { hydrateBiometricStore, useBiometricStore } from '../../store/biometricS
 import { GlassScreen } from '../../components/common/GlassScreen';
 import { GlassCard } from '../../components/common/GlassCard';
 import { AuroraPrimaryButton } from '../../components/auth/AuroraPrimaryButton';
+import { PinDots, PinKeypad } from '../../components/auth/PinKeypad';
 import { useAuroraSkin } from '../../theme/useAuroraSkin';
 import { trace } from '../../diagnostics/trace';
 import { attachNavigationListeners, useScreenTrace } from '../../diagnostics/useScreenTrace';
 
 type Props = NativeStackScreenProps<SessionParamList, 'PinSetup'>;
 
-const PinDots: React.FC<{ length: number; max: number }> = ({ length, max }) => (
-  <View style={styles.dotsRow}>
-    {Array.from({ length: max }, (_, i) => (
-      <View key={i} style={[styles.dot, i < length ? styles.dotFilled : styles.dotEmpty]} />
-    ))}
-  </View>
-);
-
-const KeyPad: React.FC<{ onDigit: (d: string) => void; onBackspace: () => void }> = ({ onDigit, onBackspace }) => {
-  const renderKey = (digit: string) => (
-    <TouchableOpacity key={digit} style={styles.key} onPress={() => onDigit(digit)} activeOpacity={0.6} testID={`pin-key-${digit}`}>
-      <Text style={styles.keyText}>{digit}</Text>
-    </TouchableOpacity>
-  );
-  return (
-    <View style={styles.keypad}>
-      <View style={styles.keypadRow}>{renderKey('1')}{renderKey('2')}{renderKey('3')}</View>
-      <View style={styles.keypadRow}>{renderKey('4')}{renderKey('5')}{renderKey('6')}</View>
-      <View style={styles.keypadRow}>{renderKey('7')}{renderKey('8')}{renderKey('9')}</View>
-      <View style={styles.keypadRow}>
-        <View style={styles.key} />
-        {renderKey('0')}
-        <TouchableOpacity style={styles.key} onPress={onBackspace} activeOpacity={0.6} testID="pin-key-backspace">
-          <MaterialCommunityIcons name="backspace-outline" size={24} color="#fff" />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
-
-export const PinSetupScreen: React.FC<Props> = ({ navigation }) => {
+export const PinSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const { t } = useTranslation();
   const { dark, ink, ink2 } = useAuroraSkin();
-  const { setPin } = usePinStore();
-  const [step, setStep] = useState<'create' | 'confirm'>('create');
+  const { setPin, verifyPin, pinLength } = usePinStore();
+  // Coming from Profile: ask for the current PIN first, and return there once the new one is
+  // saved instead of re-entering the unlock flow (#896). A change path with no PIN yet just
+  // creates one and returns.
+  const isChangeFlow = route.params !== undefined;
+  const requireCurrentPin = route.params?.requireCurrentPin === true;
+  const [step, setStep] = useState<'verify' | 'create' | 'confirm'>(
+    requireCurrentPin ? 'verify' : 'create',
+  );
   const [display, setDisplay] = useState('');
   const [error, setError] = useState<string | null>(null);
   // The chosen PIN while confirming. State, not a ref: the confirmation screen renders its
   // dot count from it, and a ref read during render is not tracked by the compiler.
   const [savedPin, setSavedPin] = useState('');
   const stepRef = useRef(step);
+  const verifyBufRef = useRef('');
+  const verifyingRef = useRef(false);
   const createBufRef = useRef('');
   const confirmBufRef = useRef('');
   // Whether this screen is still the one in front: the save path navigates from an awaited
@@ -95,6 +75,19 @@ export const PinSetupScreen: React.FC<Props> = ({ navigation }) => {
     //    screen leaves either way, because the value the next screen needs is `hasPin`.
     void setPin(pin).catch(() => undefined);
 
+    if (isChangeFlow) {
+      trace('pinsetup.navigate.goBack', { onScreen: onScreenRef.current });
+      try {
+        navigation.goBack();
+      } catch (error) {
+        trace('pinsetup.navigate.threw', {
+          target: 'Profile',
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        });
+      }
+      return;
+    }
+
     // 2. Move the stack now. `replace`, not `reset`: this screen was the session's entry, and
     //    nothing may be left behind that a back gesture could return to.
     //
@@ -116,7 +109,7 @@ export const PinSetupScreen: React.FC<Props> = ({ navigation }) => {
     // 3. The offer's own screen waits for the stored answer before it offers anything, so the
     //    read only has to be *started* here — joining the one the session already ran.
     void hydrateBiometricStore();
-  }, [setPin, navigation, onScreenRef]);
+  }, [setPin, navigation, onScreenRef, isChangeFlow]);
 
   const finishRef = useRef(finish);
   useEffect(() => { finishRef.current = finish; }, [finish]);
@@ -143,6 +136,51 @@ export const PinSetupScreen: React.FC<Props> = ({ navigation }) => {
   }, [t]);
 
   const handleDigit = useCallback((digit: string) => {
+    if (stepRef.current === 'verify') {
+      if (verifyingRef.current) return;
+      if (verifyBufRef.current.length >= PIN_LENGTH_MAX) return;
+      setError(null);
+      verifyBufRef.current += digit;
+      setDisplay(verifyBufRef.current);
+      const knownLength = typeof pinLength === 'number';
+      const reachedTarget = knownLength
+        ? verifyBufRef.current.length === pinLength
+        : verifyBufRef.current.length >= PIN_LENGTH_MIN;
+      if (!reachedTarget) return;
+
+      verifyingRef.current = true;
+      const input = verifyBufRef.current;
+      void verifyPin(input)
+        .then((ok) => {
+          verifyingRef.current = false;
+          if (!onScreenRef.current) return;
+          if (ok) {
+            verifyBufRef.current = '';
+            createBufRef.current = '';
+            confirmBufRef.current = '';
+            setDisplay('');
+            setError(null);
+            setStep('create');
+            return;
+          }
+          if (!knownLength && input.length < PIN_LENGTH_MAX) {
+            // The stored PIN may still be longer: keep the digits and wait for more.
+            return;
+          }
+          verifyBufRef.current = '';
+          setDisplay('');
+          setError(t('PinCurrentIncorrect'));
+        })
+        .catch(() => {
+          verifyingRef.current = false;
+          if (!onScreenRef.current) return;
+          verifyBufRef.current = '';
+          setDisplay('');
+          setError(t('PinCurrentIncorrect'));
+        });
+      return;
+    }
+
     setError(null);
     if (stepRef.current === 'create') {
       // Nothing moves on by itself: a PIN may be 4, 5 or 6 digits, so only the user can
@@ -178,11 +216,14 @@ export const PinSetupScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
     }
-  }, [handleMismatch, savedPin]);
+  }, [handleMismatch, savedPin, pinLength, t, verifyPin, onScreenRef]);
 
   const handleBackspace = useCallback(() => {
     setError(null);
-    if (stepRef.current === 'create') {
+    if (stepRef.current === 'verify') {
+      verifyBufRef.current = verifyBufRef.current.slice(0, -1);
+      setDisplay(verifyBufRef.current);
+    } else if (stepRef.current === 'create') {
       createBufRef.current = createBufRef.current.slice(0, -1);
       setDisplay(createBufRef.current);
     } else {
@@ -199,27 +240,48 @@ export const PinSetupScreen: React.FC<Props> = ({ navigation }) => {
         </LinearGradient>
         <Text
           style={[styles.title, { color: ink }]}
-          testID={step === 'create' ? 'pin-create-title' : 'pin-confirm-title'}
+          testID={
+            step === 'verify'
+              ? 'pin-verify-title'
+              : step === 'create'
+                ? 'pin-create-title'
+                : 'pin-confirm-title'
+          }
         >
-          {step === 'create' ? t('PinCreateTitle') : t('PinConfirmTitle')}
+          {step === 'verify'
+            ? t('PinCurrentTitle')
+            : step === 'create'
+              ? t('PinCreateTitle')
+              : t('PinConfirmTitle')}
         </Text>
         <Text style={[styles.subtitle, { color: ink2 }]}>
-          {step === 'create' ? t('PinCreateSubtitle') : ''}
+          {step === 'verify'
+            ? t('PinCurrentSubtitle')
+            : step === 'create'
+              ? t('PinCreateSubtitle')
+              : ''}
         </Text>
         {/* The dots follow the length being typed, so a 4- or 5-digit PIN reads as
             complete rather than as a row with missing dots. */}
         <PinDots
           length={display.length}
-          max={step === 'create'
-            ? Math.max(PIN_LENGTH_MIN, display.length)
-            : savedPin.length || PIN_LENGTH_MAX}
+          max={
+            step === 'verify'
+              ? (typeof pinLength === 'number'
+                ? pinLength
+                : Math.max(PIN_LENGTH_MIN, display.length))
+              : step === 'create'
+                ? Math.max(PIN_LENGTH_MIN, display.length)
+                : savedPin.length || PIN_LENGTH_MAX
+          }
+          style={styles.dotsRow}
         />
         {error && (
           <GlassCard dark={dark} radius={14} style={styles.errorCard}>
             <Text style={styles.errorText}>{error}</Text>
           </GlassCard>
         )}
-        <KeyPad onDigit={handleDigit} onBackspace={handleBackspace} />
+        <PinKeypad onDigit={handleDigit} onBackspace={handleBackspace} />
         {step === 'create' && (
           <View style={styles.continueRow}>
             <AuroraPrimaryButton
@@ -240,19 +302,9 @@ const styles = StyleSheet.create({
   iconWrap: { width: 96, height: 96, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   title: { fontSize: 24, fontWeight: '800', marginBottom: 8, textAlign: 'center' },
   subtitle: { fontSize: 14, fontWeight: '500', textAlign: 'center', marginBottom: 32, opacity: 0.7 },
-  dotsRow: { flexDirection: 'row', gap: 12, marginBottom: 32 },
-  dot: { width: 14, height: 14, borderRadius: 7 },
-  dotFilled: { backgroundColor: '#0f76a8' },
-  dotEmpty: { backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' },
+  dotsRow: { marginBottom: 32 },
   continueRow: { width: '100%', maxWidth: 280 },
   errorCard: { width: '100%', padding: 12, marginBottom: 16 },
   errorText: { color: '#e74c3c', fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  keypad: { width: '100%', maxWidth: 280, gap: 12 },
-  keypadRow: { flexDirection: 'row', justifyContent: 'space-around', gap: 12 },
-  key: { width: 72, height: 56, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
-  keyText: { color: '#fff', fontSize: 22, fontWeight: '700' },
 });
-
-
-
 

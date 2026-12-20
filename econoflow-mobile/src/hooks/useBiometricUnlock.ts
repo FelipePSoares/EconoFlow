@@ -4,27 +4,13 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import { useTranslation } from 'react-i18next';
 import { useBiometricStore } from '../store/biometricStore';
 import { trace } from '../diagnostics/trace';
+import {
+  MAX_BIOMETRIC_FAILURES,
+  checkBiometricDevice,
+  promptBiometric,
+} from '../utils/biometricPrompt';
 
-/**
- * How many times the sensor may fail before the app stops asking and leaves the PIN as the
- * only way in (#1052).
- */
-export const MAX_BIOMETRIC_FAILURES = 3;
-
-/**
- * Outcomes of `authenticateAsync` that end the prompt without the customer answering it.
- *
- * The sensor was never read, so nothing was proved against the customer: the app keeps the
- * lock (it is what dismissed the prompt) and asks again when it is back in front. A real
- * refusal (`authentication_failed`, `lockout`) still counts, and enough of them hand the
- * lock to the keypad.
- */
-const COMPLETED_WITHOUT_ANSWER: ReadonlySet<string> = new Set([
-  'system_cancel',
-  'app_cancel',
-  'user_cancel',
-  'user_fallback',
-]);
+export { MAX_BIOMETRIC_FAILURES };
 
 /** The app was away and is in front again: a prompt the system cancelled is owed anew. */
 const isBackInFront = (previous: AppStateStatus, next: AppStateStatus): boolean =>
@@ -159,34 +145,24 @@ export const useBiometricUnlock = (
     // The user is trying again: the next failure must be judged on its own merits.
     setLockedOut(false);
 
-    // A device question that never answered. It is not "no biometrics": calling it that
-    // is final for the caller, and the next gate mount then went to the keypad even
-    // though the sensor was there (#1116).
-    let checked = false;
-    let hasHardware = false;
-    let isEnrolled = false;
-    try {
-      hasHardware = await LocalAuthentication.hasHardwareAsync();
-      isEnrolled = hasHardware && await LocalAuthentication.isEnrolledAsync();
-      checked = true;
-    } catch {
-      checked = false;
-    }
-    trace('biometric.device', { checked, hasHardware, isEnrolled, attempt });
+    // A device question that never answered is reported as neither hardware nor enrolled,
+    // but `checked: false` keeps it from being final for the caller (#1116).
+    const device = await checkBiometricDevice();
+    trace('biometric.device', { ...device, attempt });
     // A newer attempt owns the busy state: it must not be cleared from under it.
     if (!mounted.current || attempt !== attemptId.current) {
       trace('biometric.prompt.skipped', { reason: 'stale-after-device', attempt });
       return true;
     }
 
-    if (!checked) {
+    if (!device.checked) {
       // The lock stays and the sensor can be asked again; a real refusal below still
       // counts towards the attempts.
       setPrompting(false);
       return true;
     }
 
-    if (!hasHardware || !isEnrolled) {
+    if (!device.hasHardware || !device.isEnrolled) {
       // Final for the caller: the PIN takes over (`BiometricGateScreen`).
       setPrompting(false);
       setUnavailable(true);
@@ -194,41 +170,32 @@ export const useBiometricUnlock = (
     }
 
     try {
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: t('BiometricPromptReason'),
-        cancelLabel: t('ButtonCancel'),
-        disableDeviceFallback: false,
-      });
+      const outcome = await promptBiometric(t('BiometricPromptReason'), t('ButtonCancel'));
       // The restart path is the one that cannot be observed from outside the app: the sensor is
       // an OS dialog, so this line is what tells "the prompt was never answered" apart from
       // "it was answered and the callback did not open the app".
-      if (result.success) {
-        trace('biometric.result', { success: true, attempt });
-      } else {
-        trace('biometric.result', { success: false, error: result.error, attempt });
-      }
+      trace('biometric.result', {
+        success: outcome === 'success',
+        error: outcome === 'success' ? undefined : outcome,
+        attempt,
+      });
       if (!mounted.current) return true;
 
-      if (result.success) {
+      if (outcome === 'success') {
         onUnlockedRef.current();
         return true;
       }
 
       // The system dismissed the prompt for us (the app left the foreground, a system screen
       // covered it): no failed attempt, and the way back asks again.
-      if (COMPLETED_WITHOUT_ANSWER.has(result.error ?? '')) {
+      if (outcome === 'cancelled') {
         interrupted.current = true;
         return true;
       }
 
       interrupted.current = false;
-      if (result.error === 'lockout') setLockedOut(true);
+      if (outcome === 'lockout') setLockedOut(true);
       setFailures((previous) => previous + 1);
-    } catch (error) {
-      // A sensor that refuses to answer is the same outcome for the user as a failure,
-      // and it must not leave the screen waiting forever.
-      trace('biometric.threw', { error: String(error), attempt });
-      if (mounted.current) setFailures((previous) => previous + 1);
     } finally {
       if (mounted.current && attempt === attemptId.current) setPrompting(false);
     }
