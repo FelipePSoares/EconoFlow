@@ -1,4 +1,4 @@
-import { isAttachmentContentRejection } from './api-errors';
+import { getFirstApiError, isAttachmentContentRejection } from './api-errors';
 import { ApiErrorResponse } from '../models/error';
 
 describe('isAttachmentContentRejection', () => {
@@ -38,5 +38,24 @@ describe('isAttachmentContentRejection', () => {
     expect(isAttachmentContentRejection(null)).toBeFalse();
     expect(isAttachmentContentRejection(undefined)).toBeFalse();
     expect(isAttachmentContentRejection(new Error('Network Error') as unknown as ApiErrorResponse)).toBeFalse();
+  });
+});
+
+describe('getFirstApiError', () => {
+  it('should return the first message of a backend business error', () => {
+    expect(getFirstApiError({
+      errors: { Incomes: ['A personal project cannot have unpaid invoices.'] }
+    })).toBe('A personal project cannot have unpaid invoices.');
+  });
+
+  it('should ignore empty message lists', () => {
+    expect(getFirstApiError({ errors: { Incomes: [] } })).toBeNull();
+  });
+
+  it('should return null when there is no error payload or messages', () => {
+    expect(getFirstApiError(null)).toBeNull();
+    expect(getFirstApiError(undefined)).toBeNull();
+    expect(getFirstApiError({ errors: {} })).toBeNull();
+    expect(getFirstApiError(new Error('Network Error') as unknown as ApiErrorResponse)).toBeNull();
   });
 });

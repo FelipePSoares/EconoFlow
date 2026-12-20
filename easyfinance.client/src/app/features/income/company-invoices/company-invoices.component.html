@@ -1,0 +1,154 @@
+<section class="company-invoices mb-4" data-testid="company-invoices">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h3 class="mb-0">{{ 'CompanyInvoices' | translate }}</h3>
+    @if (canManage() && !isCreatingInvoice) {
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        data-testid="company-invoice-add-button"
+        (click)="startCreateInvoice()">
+        <i class="bi bi-plus me-1" aria-hidden="true"></i>{{ 'ButtonCreateInvoice' | translate }}
+      </button>
+    }
+  </div>
+
+  <div class="btn-group mb-3" role="group">
+    <button
+      type="button"
+      class="btn btn-outline-primary"
+      [class.active]="selectedView === 'unpaid'"
+      [attr.aria-pressed]="selectedView === 'unpaid'"
+      data-testid="company-invoice-tab-unpaid"
+      (click)="selectView('unpaid')">
+      {{ 'CompanyInvoicesAwaitingPayment' | translate }} ({{ awaitingInvoices.length }})
+    </button>
+    <button
+      type="button"
+      class="btn btn-outline-primary"
+      [class.active]="selectedView === 'paid'"
+      [attr.aria-pressed]="selectedView === 'paid'"
+      data-testid="company-invoice-tab-paid"
+      (click)="selectView('paid')">
+      {{ 'CompanyInvoicesPaid' | translate }} ({{ paidInvoices.length }})
+    </button>
+  </div>
+
+  @if (isCreatingInvoice) {
+    <app-company-invoice-form
+      [projectId]="projectId"
+      (saved)="onInvoiceSaved()"
+      (canceled)="cancelInvoiceForm()">
+    </app-company-invoice-form>
+  }
+
+  <mat-card>
+    <mat-card-content>
+      <div class="list-group list-group-flush">
+        @for (invoice of visibleInvoices; track invoice.id) {
+          <div class="list-group-item px-0" data-testid="company-invoice-row">
+            @if (isEditingInvoice(invoice)) {
+              <div class="px-3">
+                <app-company-invoice-form
+                  [projectId]="projectId"
+                  [invoice]="invoice"
+                  (saved)="onInvoiceSaved()"
+                  (canceled)="cancelInvoiceForm()">
+                </app-company-invoice-form>
+              </div>
+            } @else {
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2">
+                <div class="flex-grow-1">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="fw-semibold">{{ invoice.name }}</span>
+                    <span class="badge rounded-pill" [ngClass]="getStatusClass(invoice)">{{ getStatusLabelKey(invoice) | translate }}</span>
+                    @if (getTimingLabel(invoice); as timing) {
+                      <span class="small" [class.text-danger]="isOverdue(invoice)" data-testid="company-invoice-timing">
+                        {{ timing.key | translate: timing.params }}
+                      </span>
+                    }
+                  </div>
+                  <div class="small text-secondary d-flex flex-wrap gap-3">
+                    @if (invoice.clientName) {
+                      <span data-testid="company-invoice-client">
+                        <i class="bi bi-person me-1" aria-hidden="true"></i>{{ invoice.clientName }}
+                      </span>
+                    }
+                    <span data-testid="company-invoice-invoice-date">
+                      <i class="bi bi-calendar me-1" aria-hidden="true"></i>{{ 'FieldInvoiceDate' | translate }}: {{ invoice.invoiceDate | date: 'shortDate' : undefined : currentLanguage }}
+                    </span>
+                    <span data-testid="company-invoice-due-date">
+                      <i class="bi bi-calendar-event me-1" aria-hidden="true"></i>{{ 'FieldDueDate' | translate }}:
+                      @if (invoice.dueDate) {
+                        {{ invoice.dueDate | date: 'shortDate' : undefined : currentLanguage }}
+                      } @else {
+                        {{ 'CompanyInvoiceNoDueDate' | translate }}
+                      }
+                    </span>
+                    @if (invoice.isPaid) {
+                      <span data-testid="company-invoice-received-date">
+                        <i class="bi bi-cash-coin me-1" aria-hidden="true"></i>{{ 'FieldReceivedDate' | translate }}: {{ invoice.receivedDate | date: 'shortDate' : undefined : currentLanguage }}
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="fw-semibold privacy-sensitive-value" data-testid="company-invoice-amount">{{ invoice.amount | currencyFormat }}</span>
+
+                  @if (canManage()) {
+                    @if (!invoice.isPaid) {
+                      <button
+                        type="button"
+                        class="btn btn-success btn-sm"
+                        data-testid="company-invoice-mark-paid-button"
+                        [disabled]="isBusy(invoice)"
+                        (click)="markAsPaid(invoice)">
+                        @if (isBusy(invoice)) {
+                          <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                        }
+                        {{ 'CompanyInvoiceMarkAsPaid' | translate }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm"
+                        data-testid="company-invoice-edit-button"
+                        [disabled]="isBusy(invoice)"
+                        [attr.aria-label]="'ButtonEdit' | translate"
+                        [title]="'ButtonEdit' | translate"
+                        (click)="startEditInvoice(invoice)">
+                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline-danger btn-sm"
+                        data-testid="company-invoice-delete-button"
+                        [disabled]="isBusy(invoice)"
+                        [attr.aria-label]="'ButtonDelete' | translate"
+                        [title]="'ButtonDelete' | translate"
+                        (click)="confirmDeleteInvoice(invoice)">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      </button>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn btn-outline-warning btn-sm"
+                        data-testid="company-invoice-reverse-button"
+                        [disabled]="isBusy(invoice)"
+                        (click)="confirmReversePayment(invoice)">
+                        {{ 'CompanyInvoiceReversePayment' | translate }}
+                      </button>
+                    }
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        } @empty {
+          <div class="text-center text-secondary py-4" data-testid="company-invoice-empty">
+            {{ (selectedView === 'unpaid' ? 'CompanyInvoicesEmptyUnpaid' : 'CompanyInvoicesEmptyPaid') | translate }}
+          </div>
+        }
+      </div>
+    </mat-card-content>
+  </mat-card>
+</section>

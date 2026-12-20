@@ -1,0 +1,13 @@
+.company-invoice-form {
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--app-border-color);
+  border-radius: 8px;
+  background-color: var(--app-surface-alt);
+  text-align: start;
+}
+
+.company-invoice-form h4 {
+  font-size: 1rem;
+  font-weight: 600;
+}

@@ -25,6 +25,7 @@ import { ReturnButtonComponent } from '../../../core/components/return-button/re
 import { SwipeDeleteRowComponent } from '../../../core/components/swipe-delete-row/swipe-delete-row.component';
 import { UserProjectDto } from '../../project/models/user-project-dto';
 import { AddIncomeComponent } from '../add-income/add-income.component';
+import { CompanyInvoicesComponent } from '../company-invoices/company-invoices.component';
 import { PlanAllocationDialogComponent } from '../plan-allocation-dialog/plan-allocation-dialog.component';
 import { IncomeDto } from '../models/income-dto';
 import { Attachment } from '../../../core/models/attachment';
@@ -42,6 +43,7 @@ const WIDE_SCREEN_MEDIA_QUERY = '(min-width: 720.01px)';
     CurrentDateComponent,
     CurrencyFormatPipe,
     AddIncomeComponent,
+    CompanyInvoicesComponent,
     SwipeDeleteRowComponent,
     MatMenuModule,
     TranslateDirective,
@@ -73,6 +75,7 @@ export class ListIncomesComponent implements OnInit {
   isCreatingIncome = false;
   editingIncomeId: string | null = null;
   isWideScreen = false;
+  private selectedDate: Date = this.currentDateService.currentDate;
   currentLanguage = this.globalService.currentLanguage;
   userProject!: UserProjectDto;
 
@@ -131,11 +134,22 @@ export class ListIncomesComponent implements OnInit {
   }
 
   fillData(date: Date): void {
+    this.selectedDate = date;
     this.incomeService.get(this.projectId, date)
       .pipe(map(incomes => IncomeDto.fromIncomes(incomes)))
       .subscribe({
         next: incomes => this.incomes.next(incomes)
       });
+  }
+
+  isCompanyProject(): boolean {
+    return this.userProject?.project?.isCompany === true;
+  }
+
+  onCompanyInvoicesChanged(): void {
+    // Reload only the selected month: a payment received today must never be injected into
+    // a month that is not the selected one. The API decides which received date to return.
+    this.fillData(this.selectedDate);
   }
 
   startCreateIncome(): void {
@@ -164,7 +178,7 @@ export class ListIncomesComponent implements OnInit {
   onIncomeSaved(income?: IncomeDto): void {
     const wasCreating = this.isCreatingIncome;
     this.cancelIncomeForm();
-    this.fillData(this.currentDateService.currentDate);
+    this.fillData(this.selectedDate);
 
     if (wasCreating && income) {
       this.checkAndShowPlanAllocation(income);

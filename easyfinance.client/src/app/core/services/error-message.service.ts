@@ -49,6 +49,12 @@ export class ErrorMessageService {
           case 'minDate':
             errors.push('DateTooOld');
             break;
+          case 'maxDate':
+            errors.push('DateCantBeInFuture');
+            break;
+          case 'dateBefore':
+            errors.push('DueDateBeforeInvoiceDate');
+            break;
           case 'refundExceedsRemaining':
             errors.push('RefundExceedsRemainingAmount');
             break;

@@ -9,4 +9,5 @@ export class Project {
   taxYearStartMonth?: number | null;
   taxYearStartDay?: number | null;
   taxYearLabeling?: TaxYearLabeling | null;
+  isCompany?: boolean;
 }

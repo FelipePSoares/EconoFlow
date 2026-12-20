@@ -4,6 +4,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 
 import { compare } from 'fast-json-patch';
@@ -32,6 +33,7 @@ import { GlobalService } from '../../../core/services/global.service';
     MatSelectModule,
     MatInputModule,
     MatButtonModule,
+    MatCheckboxModule,
     MatIconModule,
     TranslateDirective,
     TranslatePipe
@@ -80,7 +82,8 @@ export class AddEditProjectComponent implements OnInit {
       taxYearType: new FormControl(taxYearType, [Validators.required]),
       taxYearStartMonth: new FormControl(taxYearStartMonth),
       taxYearStartDay: new FormControl(taxYearStartDay),
-      taxYearLabeling: new FormControl(taxYearLabeling)
+      taxYearLabeling: new FormControl(taxYearLabeling),
+      isCompany: new FormControl(this.editingProject.isCompany ?? false)
     });
 
     this.updateTaxYearControlValidation();
@@ -109,6 +112,24 @@ export class AddEditProjectComponent implements OnInit {
 
       if (!userProject) {
         return;
+      }
+
+      // Once the project exists, keep the editor pointed at it so a failed company-mode
+      // request can be retried as an update instead of creating a duplicate project.
+      this.editingProject.id = userProject.project.id;
+      this.editingProject.name = newProject.name;
+      this.editingProject.preferredCurrency = newProject.preferredCurrency;
+      this.editingProject.isCompany = false;
+
+      if (this.isCompanyControl?.value === true) {
+        try {
+          const companyProject = await firstValueFrom(this.projectService.setCompany(userProject.project.id, true));
+          userProject.project.isCompany = companyProject.isCompany;
+          this.editingProject.isCompany = companyProject.isCompany;
+        } catch (error) {
+          this.handleFormError(error as ApiErrorResponse);
+          return;
+        }
       }
 
       const taxYearSaved = await this.saveTaxYearSettings(userProject.project.id);
@@ -148,6 +169,14 @@ export class AddEditProjectComponent implements OnInit {
         const response = await firstValueFrom(this.projectService.updateProject(this.editingProject.id, patch));
         this.editingProject.name = response.name;
         this.editingProject.preferredCurrency = response.preferredCurrency;
+      }
+
+      const wasCompany = this.editingProject.isCompany ?? false;
+      const shouldBeCompany = this.isCompanyControl?.value === true;
+
+      if (wasCompany !== shouldBeCompany) {
+        const response = await firstValueFrom(this.projectService.setCompany(this.editingProject.id, shouldBeCompany));
+        this.editingProject.isCompany = response.isCompany;
       }
 
       const taxYearSaved = await this.saveTaxYearSettings(this.editingProject.id);
@@ -242,8 +271,24 @@ export class AddEditProjectComponent implements OnInit {
     return this.errorMessageService.getFormFieldErrors(this.projectForm, fieldName);
   }
 
+  getGeneralErrors(): string[] {
+    if (!this.httpErrors || !this.errors) {
+      return [];
+    }
+
+    const controlNames = new Set(Object.keys(this.projectForm.controls).map(name => name.toLowerCase()));
+
+    return Object.entries(this.errors)
+      .filter(([key]) => !controlNames.has(key.toLowerCase()))
+      .flatMap(([, messages]) => messages ?? []);
+  }
+
   get name() {
     return this.projectForm.get('name');
+  }
+
+  get isCompanyControl() {
+    return this.projectForm.get('isCompany');
   }
 
   get preferredCurrency() {

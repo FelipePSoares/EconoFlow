@@ -1,6 +1,6 @@
 import { FormControl } from '@angular/forms';
 import moment from 'moment';
-import { minDateValidator, getMinAllowedDate } from './min-date-validator';
+import { minDateValidator, getMinAllowedDate, maxDateValidator } from './min-date-validator';
 
 describe('minDateValidator', () => {
   const today = new Date();
@@ -43,6 +43,30 @@ describe('minDateValidator', () => {
     const control = new FormControl(oldDate);
     const validator = minDateValidator(tenYearsAgo);
     expect(validator(control)).toEqual({ minDate: true });
+  });
+
+  describe('maxDateValidator', () => {
+    const maxDate = new Date(2026, 5, 20);
+
+    it('should accept a date equal to the maximum date', () => {
+      const control = new FormControl(moment(new Date(2026, 5, 20)));
+      expect(maxDateValidator(maxDate)(control)).toBeNull();
+    });
+
+    it('should accept a date before the maximum date', () => {
+      const control = new FormControl(new Date(2026, 5, 19));
+      expect(maxDateValidator(maxDate)(control)).toBeNull();
+    });
+
+    it('should reject a date after the maximum date', () => {
+      const control = new FormControl(new Date(2026, 5, 21));
+      expect(maxDateValidator(maxDate)(control)).toEqual({ maxDate: true });
+    });
+
+    it('should accept an empty value', () => {
+      const control = new FormControl(null);
+      expect(maxDateValidator(maxDate)(control)).toBeNull();
+    });
   });
 
   describe('getMinAllowedDate', () => {

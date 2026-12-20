@@ -1,6 +1,10 @@
 <div class="container project-overview-page">
   <div class="col text-center mt-3">
-    <h2 class="mb-0">{{ userProject.project.name }}</h2>
+    <h2 class="mb-0">{{ userProject.project.name }}
+      @if (userProject.project.isCompany) {
+        <span class="badge rounded-pill text-bg-primary align-middle ms-2" data-testid="company-project-badge">{{ 'CompanyProject' | translate }}</span>
+      }
+    </h2>
   </div>
 
   <app-current-date (dateUpdatedEvent)="updateDate($event)"></app-current-date>
@@ -46,6 +50,10 @@
       </button>
     </div>
   </div>
+
+  @if (isCompanyProject() && companySummary) {
+    <app-company-summary-card class="d-block mt-2" [summary]="companySummary"></app-company-summary-card>
+  }
 
   <div class="row g-3 mt-2">
     <app-overview-monthly-chart-card
