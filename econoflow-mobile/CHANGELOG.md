@@ -9,6 +9,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-20
+
+### Fixed
+
+- **Notifications (#1165):** the post-login activation step is now a full-screen gate
+  that appears each session while notifications cannot reach the phone. It checks the
+  Android notification channel and iOS alert settings as well as the permission, explains
+  the exact blocker, and opens the matching phone settings. Returning from settings
+  rechecks automatically. Skipping the gate applies to the current session only.
+
 ## [1.0.1] - 2026-12-19
 
 ### Changed
