@@ -14,6 +14,7 @@ using EasyFinance.Application.Features.IncomeService;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Application.Features.PlanService;
 using EasyFinance.Application.Features.ProjectService;
+using EasyFinance.Application.Features.RefundService;
 using EasyFinance.Application.Features.TaxYearService;
 using EasyFinance.Common.Tests.AccessControl;
 using EasyFinance.Common.Tests.Financial;
@@ -97,6 +98,7 @@ namespace EasyFinance.Common.Tests
             services.AddScoped<IPlanService, PlanService>();
             services.AddScoped<IExpenseService, ExpenseService>();
             services.AddScoped<IExpenseItemService, ExpenseItemService>();
+            services.AddScoped<IRefundService, RefundService>();
             services.AddScoped<ITaxYearService, TaxYearService>();
             services.AddScoped<IAttachmentService, AttachmentService>();
             services.AddSingleton<IMinioS3Client>(this.AttachmentStorage);

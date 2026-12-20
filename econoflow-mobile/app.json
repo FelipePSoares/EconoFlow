@@ -4,14 +4,14 @@
     "slug": "econoflow-mobile",
     "owner": "fps-software",
     "scheme": "econoflow",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon-512x512.png",
     "android": {
       "googleServicesFile": "./google-services.json",
       "package": "pt.econoflow.mobile",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-512x512.png",
         "backgroundColor": "#0f76a8"

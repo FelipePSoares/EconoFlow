@@ -49,6 +49,15 @@ export class ErrorMessageService {
           case 'minDate':
             errors.push('DateTooOld');
             break;
+          case 'refundExceedsRemaining':
+            errors.push('RefundExceedsRemainingAmount');
+            break;
+          case 'refundDateInFuture':
+            errors.push('RefundDateInFuture');
+            break;
+          case 'refundDateBeforeExpense':
+            errors.push('RefundDateBeforeExpense');
+            break;
           default:
             if (Array.isArray(errorValue)) {
               errors = errors.concat(errorValue as string[]);

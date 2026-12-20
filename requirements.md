@@ -81,6 +81,7 @@ A **Project** is the top-level financial workspace. One user may own or belong t
 - **Annual year summary**: aggregate spending and income by month for a given year.
 - **Annual expenses by category**: aggregate spending broken down by category for a given year.
 - **Overview summary**: given a date range, return totals for income, expenses, and balance, plus a list of recent transactions.
+- All spending totals and transaction amounts are net of recorded expense refunds (see §2.4.5).
 
 #### 2.2.6 Tax Year Configuration
 - A project may configure a custom tax year (type: `CalendarYear` or `CustomStartMonth`).
@@ -98,7 +99,7 @@ A **Category** groups related expenses. Categories belong to a Project.
 - Categories shall be filterable by date range or by year.
 - The system shall expose a set of default categories with pre-defined budget percentages (see §4.3).
 - `TotalBudget`: sum of all expense budget values in the category.
-- `TotalWaste`: sum of all actual expense amounts in the category.
+- `TotalWaste`: sum of all actual expense amounts in the category, net of refunds.
 
 ---
 
@@ -108,6 +109,9 @@ An **Expense** belongs to a Category and records actual or planned spending.
 
 #### 2.4.1 CRUD
 - Users shall create, read, update (JSON Patch), and delete expenses.
+- In the web expense list, viewports wider than 720px show an explicit delete button
+  next to the row actions for expenses, expense items and refunds and disable
+  swipe-to-delete; at 720px or narrower, swipe-to-delete remains the delete action.
 - Required fields: `Name`, `Date`, `Amount` (or computed from items), `Budget`.
 - `Date` must not be more than 5 years in the past.
 - An expense with a future `Date` and `Amount > 0` shall be rejected (planned expenses must have amount = 0 until the date passes).
@@ -131,6 +135,19 @@ An **Expense** belongs to a Category and records actual or planned spending.
 - **Temporary upload**: Users may upload a file before creating the expense or income record. The system stores it as a temporary attachment (`IsTemporary = true`). Once the record is created, the user attaches the temporary files. Temporary attachments without a parent are purged by a background job.
 - Users shall download and delete attachments.
 
+#### 2.4.5 Refunds
+- Users shall record one or more refunds against an expense, each with a `Name` (reason), `Date` (the date the refund was received) and `Amount`.
+- Refunds may be partial; the total of an expense's non-deleted refunds shall never exceed the expense's gross `Amount`. An expense whose refunds equal its gross amount is fully refunded (derived, not stored).
+- A refund `Date` shall not be in the future and shall not be before the expense date.
+- Refunds are children of an `Expense` and are managed at expense level in v1; a refund is not allocated to individual expense items.
+- `RefundedAmount` is the sum of the expense's non-deleted refunds and `NetAmount` is `Amount - RefundedAmount`. `Amount` keeps the original gross purchase value.
+- A refund reduces the expense's net spend in the expense's month/year; the refund `Date` is kept for audit but does not move the reduction to the refund's own period.
+- All spending figures — category totals, project overview, monthly/yearly summaries, budget bars, latest transactions and tax-deductible totals — shall use the net amount. The expense edit form keeps working with the gross amount and shall not allow reducing it below the already-refunded total.
+- Editing an expense or its items in a way that would make the gross amount lower than the refunded total shall be rejected. Deleting or moving an item off an expense with refunds is subject to the same rule.
+- Refunds are soft-deleted and can be restored, like expenses and expense items. Deleting an expense keeps its refunds and restoring the expense makes them reachable again.
+- Refunds support no attachments in v1. Refunds of incomes and per-item refunds are out of scope.
+- Refund permissions match expenses: reading requires `Viewer`, writing requires `Manager` or `Admin`.
+
 ---
 
 ### 2.5 Incomes
@@ -138,6 +155,9 @@ An **Expense** belongs to a Category and records actual or planned spending.
 An **Income** belongs to a Project (not a category) and records money received.
 
 - Users shall create, read, update (JSON Patch), and delete incomes.
+- In the web income list, viewports wider than 720px show an explicit delete button
+  next to the edit action and disable swipe-to-delete; at 720px or narrower,
+  swipe-to-delete remains the delete action.
 - Required fields: `Name`, `Date`, `Amount`.
 - An income with a future `Date` (`> tomorrow`) and `Amount > 0` shall be rejected.
 - Income records shall be filterable by date range or by year.
@@ -291,6 +311,7 @@ Project
   ├── Category (many, ordered)
   │     └── Expense (many)
   │           ├── ExpenseItem (many)
+  │           ├── Refund (many)
   │           └── Attachment (many)
   ├── Income (many)
   │     └── Attachment (many)
@@ -330,8 +351,9 @@ The Smart Setup creates these categories with the given budget allocation percen
 | UserProject    | Email max 256 chars. ExpiryDate = SentAt + 7 days. Role must be Viewer/Manager/Admin.       |
 | Project        | Name max 150 chars. PreferredCurrency must be a valid ISO 4217 code.                        |
 | Category       | Name max 150 chars. DisplayOrder ≥ 0.                                                       |
-| Expense        | Name max 150 chars. Budget ≥ 0. Amount ≥ 0. Future date with Amount > 0 → rejected.         |
+| Expense        | Name max 150 chars. Budget ≥ 0. Amount ≥ 0. Future date with Amount > 0 → rejected. Total refunds ≤ Amount. |
 | ExpenseItem    | Same as Expense.                                                                             |
+| Refund         | Name required, max 150 chars. Amount > 0. Date on/after the expense date and not in the future. Total refunds ≤ expense Amount. |
 | Income         | Name max 150 chars. Future date (> tomorrow) with Amount > 0 → rejected.                   |
 | Plan           | Name max 150 chars. TargetAmount ≥ 0.                                                       |
 | PlanEntry      | AmountSigned ≠ 0. Date must not be in the future (> tomorrow).                              |
@@ -429,6 +451,8 @@ The Smart Setup creates these categories with the given budget allocation percen
 | PUT    | `/api/Projects/{projectId}/Categories/{categoryId}/Archive`   | Archive category                 |
 
 #### Expenses
+All expense responses include `refunds`, `refundedAmount` and `netAmount`; `amount` remains the gross purchase value and every spending total uses `netAmount`.
+
 | Method | Route                                                                                    | Description                    |
 |--------|------------------------------------------------------------------------------------------|--------------------------------|
 | GET    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses`                             | List expenses (date filter)    |
@@ -441,6 +465,15 @@ The Smart Setup creates these categories with the given budget allocation percen
 | POST   | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/attachments`     | Attach files to expense        |
 | GET    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/attachments/{id}`| Download attachment            |
 | DELETE | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/attachments/{id}`| Delete attachment              |
+
+#### Refunds
+| Method | Route                                                                                                      | Description                       |
+|--------|------------------------------------------------------------------------------------------------------------|-----------------------------------|
+| GET    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds`                           | List refunds of an expense        |
+| POST   | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds`                           | Create refund                     |
+| PATCH  | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds/{refundId}`               | Update refund                     |
+| DELETE | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds/{refundId}`               | Soft-delete refund                |
+| PUT    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds/{refundId}/restore`       | Restore refund                    |
 
 #### Expense Items
 | Method | Route                                                                                              | Description             |
@@ -520,7 +553,7 @@ The Smart Setup creates these categories with the given budget allocation percen
 | Create Project          | `/projects/new`                | Project creation form                          |
 | Project Detail          | `/projects/:id`                | Dashboard: categories + incomes + plans        |
 | Category List           | `/projects/:id/categories`     | List, create, reorder, archive categories      |
-| Expense List            | `/projects/:id/categories/:cid/expenses` | List, create, edit, delete expenses  |
+| Expense List            | `/projects/:id/categories/:cid/expenses` | List, create, edit, delete expenses and manage their refunds |
 | Income List             | `/projects/:id/incomes`        | List, create, edit, delete incomes and manage their attachments |
 | Plan List               | `/projects/:id/plans`          | Savings plans + entries                        |
 | User Profile            | `/profile`                     | Personal details, 2FA settings                 |
@@ -552,6 +585,7 @@ The Smart Setup creates these categories with the given budget allocation percen
 | CategoryListScreen     | Category list with budget vs. actual progress bars               |
 | ExpenseListScreen      | Expense list within a category                                   |
 | ExpenseFormScreen      | Create / edit expense                                            |
+| RefundFormScreen       | Create / edit a refund for an expense                            |
 | IncomeListScreen       | Income list for the active month                                 |
 | IncomeFormScreen       | Create / edit income                                             |
 | MonthlyOverviewScreen  | Summary: total income, total expenses, balance                   |

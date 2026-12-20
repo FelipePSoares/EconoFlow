@@ -6,6 +6,7 @@ import { MonthlyOverviewScreen } from '../screens/monthly/MonthlyOverviewScreen'
 import { CategoryListScreen } from '../screens/expenses/CategoryListScreen';
 import { ExpenseListScreen } from '../screens/expenses/ExpenseListScreen';
 import { ExpenseFormScreen } from '../screens/expenses/ExpenseFormScreen';
+import { RefundFormScreen } from '../screens/expenses/RefundFormScreen';
 import { AddCategoryScreen } from '../screens/expenses/AddCategoryScreen';
 import { IncomeListScreen } from '../screens/incomes/IncomeListScreen';
 import { IncomeFormScreen } from '../screens/incomes/IncomeFormScreen';
@@ -34,6 +35,23 @@ export type OverviewStackParamList = {
       budget: number;
       date: string;
       isDeductible: boolean;
+    };
+  };
+  RefundForm: {
+    categoryId: string;
+    month: string;
+    expenseId: string;
+    /** Gross expense amount; the client-side cap is gross minus refunded. */
+    expenseAmount: number;
+    /** Total already refunded on the expense, including the refund being edited. */
+    refundedAmount: number;
+    /** Expense date (YYYY-MM-DD); a refund cannot predate it. */
+    expenseDate?: string;
+    refundId?: string;
+    initialValues?: {
+      name: string;
+      amount: number;
+      date: string;
     };
   };
   IncomeList: { month: string };
@@ -96,6 +114,11 @@ export const OverviewStackNavigator: React.FC = () => {
         name="ExpenseForm"
         component={ExpenseFormScreen}
         options={{ title: t('Expense') }}
+      />
+      <Stack.Screen
+        name="RefundForm"
+        component={RefundFormScreen}
+        options={{ title: t('LabelRefunds') }}
       />
       <Stack.Screen
         name="IncomeList"

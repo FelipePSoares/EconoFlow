@@ -16,6 +16,7 @@ import {
   useExpensesForMonth, useDeleteExpense, useDeleteExpenseItem,
   useRestoreExpense, useRestoreExpenseItem,
 } from '../../hooks/useExpenses';
+import { useDeleteRefund, useRestoreRefund } from '../../hooks/useRefunds';
 import { LoadingIndicator } from '../../components/common/LoadingIndicator';
 import { SwipeableRow } from '../../components/common/SwipeableRow';
 import { UndoToast } from '../../components/common/UndoToast';
@@ -36,7 +37,7 @@ import { captureError } from '../../monitoring/sentry';
 import { useQuickAddStore } from '../../store/quickAddStore';
 import { formatAmount } from '../../utils/format';
 import type { TFunction } from 'i18next';
-import type { Expense, ExpenseItem } from '../../api/types';
+import type { Expense, ExpenseItem, Refund } from '../../api/types';
 
 type Props = NativeStackScreenProps<OverviewStackParamList, 'ExpenseList'>;
 
@@ -82,6 +83,8 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
   const deleteExpenseItem  = useDeleteExpenseItem(projectId, categoryId, month);
   const restoreExpense     = useRestoreExpense(projectId, categoryId, month);
   const restoreExpenseItem = useRestoreExpenseItem(projectId, categoryId, month);
+  const deleteRefund       = useDeleteRefund(projectId, categoryId, month);
+  const restoreRefund      = useRestoreRefund(projectId, categoryId, month);
 
   useEffect(() => {
     if (expensesError) captureError(expensesError, { screen: 'ExpenseListScreen', action: 'fetchExpenses' });
@@ -90,7 +93,7 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
   const [quickAdd, setQuickAdd] = useState<QuickAddState>({ visible: false });
-  const [undoState, setUndoState] = useState<{ visible: boolean; expenseId: string | null; itemId: string | null }>({ visible: false, expenseId: null, itemId: null });
+  const [undoState, setUndoState] = useState<{ visible: boolean; expenseId: string | null; itemId: string | null; refundId: string | null }>({ visible: false, expenseId: null, itemId: null, refundId: null });
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -101,7 +104,7 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
   if (isLoading && !expenses) return <LoadingIndicator />;
 
   const list = expenses ?? [];
-  const totalSpent     = list.reduce((s, e) => s + e.amount, 0);
+  const totalSpent     = list.reduce((s, e) => s + (e.netAmount ?? e.amount), 0);
   const totalBudget    = list.reduce((s, e) => s + e.budget, 0);
   const totalOverspend = calculateExpensesOverspend(list);
   const pct = totalBudget > 0 ? totalSpent / totalBudget : 0;
@@ -154,7 +157,7 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
               <Text style={[styles.summaryMonthLabel, { color: ink2 }]}>
                 {t('LabelExpenses') ?? 'Expenses'} · {formatMonthLabel(month)}
               </Text>
-              <Text style={[styles.summaryAmt, { color: ink }]}>
+              <Text testID="expense-total" style={[styles.summaryAmt, { color: ink }]}>
                 {sym} {fmt(totalSpent)}
               </Text>
               {totalBudget > 0 && (
@@ -198,6 +201,8 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
               const expIcon     = getCategoryIcon(expense.name);
               const expOverspend = calculateExpensesOverspend([expense]);
               const isExpOver   = expOverspend > 0;
+              const netAmount   = expense.netAmount ?? expense.amount;
+              const refundedAmount = expense.refundedAmount ?? 0;
               return (
                 <GlassCard key={expense.id} dark={dark} radius={18} style={styles.groupCard}>
                   {isExpOver && (
@@ -211,7 +216,7 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
                       deleteExpense.mutate(expense.id, {
                         onError: (err) => captureError(err, { screen: 'ExpenseListScreen', action: 'deleteExpense' }),
                       });
-                      setUndoState({ visible: true, expenseId: expense.id, itemId: null });
+                      setUndoState({ visible: true, expenseId: expense.id, itemId: null, refundId: null });
                     }}
                   >
                   {/* ── Group header ──────────────────────────────────── */}
@@ -248,12 +253,26 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
                             </Text>
                           </View>
                         )}
+                        {refundedAmount > 0 && (
+                          <View
+                            testID={`expense-refunded-${expense.id}`}
+                            style={[styles.proofBadge, { backgroundColor: ink2 + '22' }]}
+                          >
+                            <MaterialCommunityIcons name="cash-refund" size={9} color={ink2} />
+                            <Text style={[styles.proofBadgeText, { color: ink2 }]}>
+                              {t('LabelRefunded')} {sym} {fmt(refundedAmount)}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
 
                     <View style={styles.groupAmtCol}>
-                      <Text style={[styles.groupAmt, { color: isExpOver ? colors.error : customColors.expense }]}>
-                        −{sym} {fmt(expense.amount)}
+                      <Text
+                        testID={`expense-amount-${expense.id}`}
+                        style={[styles.groupAmt, { color: isExpOver ? colors.error : customColors.expense }]}
+                      >
+                        −{sym} {fmt(netAmount)}
                       </Text>
                       {expense.budget > 0 && (
                         <Text style={[styles.groupBudget, { color: isExpOver ? colors.error : ink2 }]}>
@@ -338,7 +357,7 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
                           { expenseId: expense.id, expenseItemId },
                           { onError: (err) => captureError(err, { screen: 'ExpenseListScreen', action: 'deleteExpenseItem' }) },
                         );
-                        setUndoState({ visible: true, expenseId: expense.id, itemId: expenseItemId });
+                        setUndoState({ visible: true, expenseId: expense.id, itemId: expenseItemId, refundId: null });
                       }}
                       onEditItem={(item, itemIndex) => setQuickAdd({
                         visible: true,
@@ -355,6 +374,35 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
                           },
                         },
                       })}
+                      onAddRefund={() => navigation.navigate('RefundForm', {
+                        categoryId,
+                        month,
+                        expenseId: expense.id,
+                        expenseAmount: expense.amount,
+                        refundedAmount,
+                        expenseDate: expense.date,
+                      })}
+                      onEditRefund={(refund) => navigation.navigate('RefundForm', {
+                        categoryId,
+                        month,
+                        expenseId: expense.id,
+                        expenseAmount: expense.amount,
+                        refundedAmount,
+                        expenseDate: expense.date,
+                        refundId: refund.id,
+                        initialValues: {
+                          name: refund.name,
+                          amount: refund.amount,
+                          date: refund.date,
+                        },
+                      })}
+                      onDeleteRefund={(refundId) => {
+                        deleteRefund.mutate(
+                          { expenseId: expense.id, refundId },
+                          { onError: (err) => captureError(err, { screen: 'ExpenseListScreen', action: 'deleteRefund' }) },
+                        );
+                        setUndoState({ visible: true, expenseId: expense.id, itemId: null, refundId });
+                      }}
                     />
                   )}
                 </GlassCard>
@@ -368,7 +416,12 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
         visible={undoState.visible}
         message={t('LabelUndoDelete')}
         onUndo={() => {
-          if (undoState.itemId && undoState.expenseId) {
+          if (undoState.refundId && undoState.expenseId) {
+            restoreRefund.mutate(
+              { expenseId: undoState.expenseId, refundId: undoState.refundId },
+              { onError: (err) => captureError(err, { screen: 'ExpenseListScreen', action: 'restoreRefund' }) },
+            );
+          } else if (undoState.itemId && undoState.expenseId) {
             restoreExpenseItem.mutate(
               { expenseId: undoState.expenseId, expenseItemId: undoState.itemId },
               { onError: (err) => captureError(err, { screen: 'ExpenseListScreen', action: 'restoreExpenseItem' }) },
@@ -379,7 +432,7 @@ export const ExpenseListScreen: React.FC<Props> = ({ route, navigation }) => {
             });
           }
         }}
-        onDismiss={() => setUndoState({ visible: false, expenseId: null, itemId: null })}
+        onDismiss={() => setUndoState({ visible: false, expenseId: null, itemId: null, refundId: null })}
       />
 
       {/* ── Local QuickAddModal — category pre-selected ─────────────── */}
@@ -407,13 +460,18 @@ interface ItemsSectionProps {
   onAddItemPressed: () => void;
   onDeleteItem: (id: string) => void;
   onEditItem: (item: ExpenseItem, itemIndex: number) => void;
+  onAddRefund: () => void;
+  onDeleteRefund: (id: string) => void;
+  onEditRefund: (refund: Refund) => void;
 }
 
 const ExpenseItemsSection: React.FC<ItemsSectionProps> = ({
   expense, currency, color, dark, ink, ink2, hair, canEdit, t, onAddItemPressed, onDeleteItem, onEditItem,
+  onAddRefund, onDeleteRefund, onEditRefund,
 }) => {
   const tintBg = dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.3)';
   const itemCount = expense.items?.length ?? 0;
+  const refunds = expense.refunds ?? [];
 
   return (
     <View style={[styles.itemsSection, { borderTopColor: hair, backgroundColor: tintBg }]}>
@@ -446,6 +504,111 @@ const ExpenseItemsSection: React.FC<ItemsSectionProps> = ({
             {t('ButtonAddItem') ?? 'Add item'}
           </Text>
         </TouchableOpacity>
+      )}
+
+      {/* ── Refunds ─────────────────────────────────────────────── */}
+      <View style={[styles.refundsSection, { borderTopColor: hair }]}>
+        <Text style={[styles.refundsTitle, { color: ink2 }]}>
+          {t('LabelRefunds')}
+        </Text>
+        {refunds.length === 0 ? (
+          <Text testID={`refunds-empty-${expense.id}`} style={[styles.noRefundsText, { color: ink2 }]}>
+            {t('LabelNoRefunds')}
+          </Text>
+        ) : (
+          refunds.map((refund) => (
+            <RefundRow
+              key={refund.id}
+              refund={refund}
+              currency={currency}
+              ink={ink}
+              ink2={ink2}
+              hair={hair}
+              canEdit={canEdit}
+              onEdit={() => onEditRefund(refund)}
+              onDelete={() => onDeleteRefund(refund.id)}
+            />
+          ))
+        )}
+        {canEdit && (
+          <TouchableOpacity
+            testID={`refund-add-${expense.id}`}
+            onPress={onAddRefund}
+            style={styles.addItemBtn}
+            hitSlop={6}
+          >
+            <MaterialCommunityIcons name="cash-refund" size={15} color={color} />
+            <Text style={[styles.addItemLabel, { color }]}>
+              {t('LabelAddRefund')}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+};
+
+// ── Refund row ──────────────────────────────────────────────────────────────
+interface RefundRowProps {
+  refund: Refund;
+  currency: string;
+  ink: string; ink2: string; hair: string;
+  canEdit: boolean;
+  onDelete: () => void;
+  onEdit: () => void;
+}
+
+const RefundRow: React.FC<RefundRowProps> = ({
+  refund, currency, ink, ink2, hair, canEdit, onDelete, onEdit,
+}) => {
+  const { customColors } = useAppTheme();
+  const { t } = useTranslation();
+  const date = fromDateOnly(refund.date);
+  const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const fmt = (n: number) => formatAmount(n, i18n.language);
+
+  return (
+    <View
+      testID={`refund-row-${refund.id}`}
+      style={[styles.refundRow, { borderBottomColor: hair }]}
+    >
+      <View style={styles.refundInfo}>
+        <Text style={[styles.refundName, { color: ink }]} numberOfLines={1}>
+          {refund.name?.trim() || '—'}
+        </Text>
+        <Text testID={`refund-date-${refund.id}`} style={[styles.refundDate, { color: ink2 }]}>
+          {dateStr}
+        </Text>
+      </View>
+      <Text
+        testID={`refund-amount-${refund.id}`}
+        style={[styles.refundAmount, { color: customColors.income }]}
+      >
+        +{currency} {fmt(refund.amount)}
+      </Text>
+      {canEdit && (
+        <View style={styles.refundActions}>
+          <TouchableOpacity
+            testID={`refund-edit-${refund.id}`}
+            onPress={onEdit}
+            accessibilityRole="button"
+            accessibilityLabel={t('LabelEditRefund')}
+            hitSlop={6}
+            style={styles.refundAction}
+          >
+            <MaterialCommunityIcons name="pencil-outline" size={15} color={ink2} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID={`refund-delete-${refund.id}`}
+            onPress={onDelete}
+            accessibilityRole="button"
+            accessibilityLabel={t('LabelDeleteRefund')}
+            hitSlop={6}
+            style={styles.refundAction}
+          >
+            <MaterialCommunityIcons name="trash-can-outline" size={15} color={ink2} />
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   );
@@ -622,4 +785,25 @@ const styles = StyleSheet.create({
 
   addItemBtn:   { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingLeft: 4 },
   addItemLabel: { fontSize: 13, fontWeight: '700' },
+
+  refundsSection: {
+    marginTop: 4,
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  refundsTitle: { fontSize: 11, fontWeight: '700', marginBottom: 2 },
+  noRefundsText: { fontSize: 11.5, paddingVertical: 4 },
+  refundRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  refundInfo: { flex: 1, gap: 1 },
+  refundName: { fontSize: 12.5, fontWeight: '600' },
+  refundDate: { fontSize: 10.5 },
+  refundAmount: { fontSize: 12.5, fontWeight: '700' },
+  refundActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  refundAction: { padding: 3 },
 });

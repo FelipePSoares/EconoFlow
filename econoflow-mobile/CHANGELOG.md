@@ -9,6 +9,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-20
+
+### Added
+
+- **Expenses (#699):** record one or more full or partial refunds on an expense,
+  each with a reason, date and amount. Expense lists and monthly totals now show the
+  refunded and net amounts, and the original expense amount is preserved.
+
 ## [1.0.2] - 2026-12-20
 
 ### Fixed

@@ -26,7 +26,7 @@ interface Props {
 }
 
 const getTotalSpend  = (cat: Category): number =>
-  cat.expenses.reduce((s, e) => s + e.amount, 0);
+  cat.expenses.reduce((s, e) => s + (e.netAmount ?? e.amount), 0);
 const getTotalBudget = (cat: Category): number =>
   cat.expenses.reduce((s, e) => s + e.budget, 0);
 
@@ -79,7 +79,7 @@ export const CategoryCard: React.FC<Props> = ({
           )}
         </View>
 
-        <Text style={[styles.amount, { color: ink }]}>
+        <Text testID="category-card-amount" style={[styles.amount, { color: ink }]}>
           {sym} {Math.round(spent).toLocaleString()}
         </Text>
         <MaterialCommunityIcons name="chevron-right" size={18} color={ink2} />

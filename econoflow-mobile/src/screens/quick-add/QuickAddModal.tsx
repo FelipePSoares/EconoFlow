@@ -668,7 +668,9 @@ export const QuickAddModal: React.FC<Props> = ({
               const isCat    = !selectedExp;
               const label    = selectedExp ? selectedExp.name : selectedCat!.name;
               const icon     = getCategoryIcon(label) as never;
-              const spent    = selectedExp ? selectedExp.amount : selectedCat!.expenses?.reduce((sum, e) => sum + e.amount, 0);
+              const spent    = selectedExp
+                ? (selectedExp.netAmount ?? selectedExp.amount)
+                : selectedCat!.expenses?.reduce((sum, e) => sum + (e.netAmount ?? e.amount), 0);
               const budget   = selectedExp ? selectedExp.budget : selectedCat!.expenses?.reduce((sum, e) => sum + e.budget, 0);
               const color    = isCat ? getCategoryColor(selectedCatIdx) : colors.primary;
               const hasBudget = budget > 0;
@@ -681,7 +683,7 @@ export const QuickAddModal: React.FC<Props> = ({
                   <View style={styles.budgetCardRow}>
                     <MaterialCommunityIcons name={icon} size={14} color={color} />
                     <Text style={[styles.budgetCardName, { color: ink }]} numberOfLines={1}>{label}</Text>
-                    <Text style={[styles.budgetCardSpent, { color: over ? customColors.expense : ink }]}>
+                    <Text testID="quick-add-budget-spent" style={[styles.budgetCardSpent, { color: over ? customColors.expense : ink }]}>
                       {sym}{spent?.toFixed(2)}
                     </Text>
                   </View>

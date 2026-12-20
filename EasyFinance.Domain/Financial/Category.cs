@@ -37,7 +37,7 @@ namespace EasyFinance.Domain.Financial
         public int DisplayOrder { get; private set; }
         public ICollection<Expense> Expenses { get; private set; } = [];
         public decimal TotalBudget => Expenses.Sum(e => e.Budget);
-        public decimal TotalWaste => Expenses.Sum(e => e.Amount);
+        public decimal TotalWaste => Expenses.Sum(e => e.NetAmount);
 
         public override AppResponse Validate
         {

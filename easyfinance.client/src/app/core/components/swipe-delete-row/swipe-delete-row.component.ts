@@ -1,17 +1,18 @@
 import {
-  Component, EventEmitter, Input, Output, signal,
+  Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, signal,
   ChangeDetectionStrategy
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TranslatePipe } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-swipe-delete-row',
-  imports: [CommonModule],
+  imports: [CommonModule, TranslatePipe],
   templateUrl: './swipe-delete-row.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './swipe-delete-row.component.css'
 })
-export class SwipeDeleteRowComponent {
+export class SwipeDeleteRowComponent implements OnChanges {
   @Input() actionIcon: 'trash' | 'archive' = 'trash';
   @Input() disabled = false;
   @Output() actionTriggered = new EventEmitter<void>();
@@ -27,6 +28,14 @@ export class SwipeDeleteRowComponent {
 
   offset = signal(0);
   isOpen = signal(false);
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['disabled']?.currentValue === true) {
+      this.isDragging = false;
+      this.isHorizontal = null;
+      this.close();
+    }
+  }
 
   onPointerDown(event: PointerEvent): void {
     if (this.disabled) return;
@@ -91,6 +100,7 @@ export class SwipeDeleteRowComponent {
   }
 
   triggerAction(): void {
+    if (this.disabled) return;
     this.close();
     this.actionTriggered.emit();
   }

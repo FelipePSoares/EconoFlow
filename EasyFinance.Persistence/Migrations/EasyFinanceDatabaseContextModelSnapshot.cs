@@ -601,6 +601,54 @@ namespace EasyFinance.Persistence.Migrations
                     b.ToTable("Incomes", (string)null);
                 });
 
+            modelBuilder.Entity("EasyFinance.Domain.Financial.Refund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatorName")
+                        .HasMaxLength(513)
+                        .HasColumnType("character varying(513)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("ExpenseId");
+
+                    b.ToTable("Refunds", (string)null);
+                });
+
             modelBuilder.Entity("EasyFinance.Domain.FinancialProject.DeductibleGroup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1102,6 +1150,21 @@ namespace EasyFinance.Persistence.Migrations
                     b.Navigation("CreatedBy");
                 });
 
+            modelBuilder.Entity("EasyFinance.Domain.Financial.Refund", b =>
+                {
+                    b.HasOne("EasyFinance.Domain.AccessControl.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById");
+
+                    b.HasOne("EasyFinance.Domain.Financial.Expense", null)
+                        .WithMany("Refunds")
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CreatedBy");
+                });
+
             modelBuilder.Entity("EasyFinance.Domain.FinancialProject.DeductibleGroup", b =>
                 {
                     b.HasOne("EasyFinance.Domain.FinancialProject.Project", "Project")
@@ -1230,6 +1293,8 @@ namespace EasyFinance.Persistence.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("Items");
+
+                    b.Navigation("Refunds");
                 });
 
             modelBuilder.Entity("EasyFinance.Domain.Financial.ExpenseItem", b =>

@@ -4,7 +4,9 @@ import type { Category, Expense, Income } from '../../api/types';
 const makeIncome = (amount: number): Income =>
   ({ id: '1', name: 'i', amount, date: '2024-01-01' } as Income);
 
-const makeCategory = (expenses: { amount: number; budget: number }[]): Category =>
+const makeCategory = (
+  expenses: { amount: number; budget: number; netAmount?: number; refundedAmount?: number }[]
+): Category =>
   ({
     id: '1',
     name: 'cat',
@@ -12,16 +14,31 @@ const makeCategory = (expenses: { amount: number; budget: number }[]): Category 
       id: String(i),
       name: 'e',
       amount: e.amount,
+      netAmount: e.netAmount ?? e.amount,
+      refundedAmount: e.refundedAmount ?? e.amount - (e.netAmount ?? e.amount),
       budget: e.budget,
       date: '2024-01-01',
       isDeductible: false,
       items: [],
       attachments: [],
+      refunds: [],
     })),
   } as unknown as Category);
 
-const makeExpense = (amount: number, budget: number): Expense =>
-  ({ id: '1', name: 'e', amount, budget, date: '2024-01-01', isDeductible: false, items: [], attachments: [] } as Expense);
+const makeExpense = (amount: number, budget: number, netAmount?: number): Expense =>
+  ({
+    id: '1',
+    name: 'e',
+    amount,
+    netAmount: netAmount ?? amount,
+    refundedAmount: amount - (netAmount ?? amount),
+    budget,
+    date: '2024-01-01',
+    isDeductible: false,
+    items: [],
+    attachments: [],
+    refunds: [],
+  } as Expense);
 
 describe('calculateExpensesOverspend', () => {
   it('returns 0 when all expenses are within budget', () => {
@@ -42,6 +59,18 @@ describe('calculateExpensesOverspend', () => {
 
   it('handles a partially over-budget expense', () => {
     expect(calculateExpensesOverspend([makeExpense(120, 100)])).toBe(20);
+  });
+
+  it('uses the net amount after refunds so a refunded expense is no longer overspent', () => {
+    expect(calculateExpensesOverspend([makeExpense(120, 100, 90)])).toBe(0);
+  });
+
+  it('computes overspend from the net amount when still over budget after refunds', () => {
+    expect(calculateExpensesOverspend([makeExpense(150, 100, 110)])).toBe(10);
+  });
+
+  it('reports no overspend for a fully refunded expense', () => {
+    expect(calculateExpensesOverspend([makeExpense(120, 100, 0)])).toBe(0);
   });
 });
 
@@ -82,6 +111,18 @@ describe('calculateTotalExpenses', () => {
 
   it('handles a single category with a single expense', () => {
     expect(calculateTotalExpenses([makeCategory([{ amount: 99, budget: 100 }])])).toBe(99);
+  });
+
+  it('sums net amounts, not gross amounts, after refunds', () => {
+    const cats = [
+      makeCategory([{ amount: 50, budget: 100, netAmount: 40 }]),
+      makeCategory([{ amount: 30, budget: 80, netAmount: 25 }]),
+    ];
+    expect(calculateTotalExpenses(cats)).toBe(65);
+  });
+
+  it('counts a fully refunded expense as zero spend', () => {
+    expect(calculateTotalExpenses([makeCategory([{ amount: 50, budget: 100, netAmount: 0 }])])).toBe(0);
   });
 });
 
@@ -146,6 +187,15 @@ describe('calculateTotalOverspend', () => {
   it('handles partially over-budget expense', () => {
     expect(calculateTotalOverspend([makeCategory([{ amount: 120, budget: 100 }])])).toBe(20);
   });
+
+  it('uses net amounts so refunds can remove a category overspend', () => {
+    expect(
+      calculateTotalOverspend([
+        makeCategory([{ amount: 120, budget: 100, netAmount: 90 }]),
+        makeCategory([{ amount: 200, budget: 100, netAmount: 140 }]),
+      ])
+    ).toBe(40);
+  });
 });
 
 describe('calculateRemainingBudget', () => {
@@ -192,6 +242,12 @@ describe('calculateRemainingBudget', () => {
       makeCategory([{ amount: 100, budget: 0 }]),
     ];
     expect(calculateRemainingBudget(cats)).toBe(0);
+  });
+
+  it('releases budget back when a refund reduces the net spend', () => {
+    const cats = [makeCategory([{ amount: 150, budget: 100, netAmount: 70 }])];
+    // budget=100, net expenses=70, overspend=0 → remaining = 30
+    expect(calculateRemainingBudget(cats)).toBe(30);
   });
 });
 

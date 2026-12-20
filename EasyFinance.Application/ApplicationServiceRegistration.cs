@@ -22,6 +22,7 @@ using EasyFinance.Application.Features.NotificationMessageResolver;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Application.Features.PlanService;
 using EasyFinance.Application.Features.ProjectService;
+using EasyFinance.Application.Features.RefundService;
 using EasyFinance.Application.Features.SupportService;
 using EasyFinance.Application.Features.TaxYearService;
 using EasyFinance.Application.Features.TurnstileService;
@@ -60,6 +61,7 @@ namespace EasyFinance.Application
             services.AddScoped<ICategoryService, CategoryService>();
             services.AddScoped<IExpenseService, ExpenseService>();
             services.AddScoped<IExpenseItemService, ExpenseItemService>();
+            services.AddScoped<IRefundService, RefundService>();
             services.AddScoped<ITaxYearService, TaxYearService>();
             services.AddScoped<IAttachmentService, AttachmentService>();
             services.AddOptions<AttachmentStorageOptions>();

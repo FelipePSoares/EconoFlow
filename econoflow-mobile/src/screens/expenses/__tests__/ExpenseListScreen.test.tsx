@@ -158,6 +158,8 @@ const mockDeleteExpenseMutate = jest.fn();
 const mockDeleteExpenseItemMutate = jest.fn();
 const mockRestoreExpenseMutate = jest.fn();
 const mockRestoreExpenseItemMutate = jest.fn();
+const mockDeleteRefundMutate = jest.fn();
+const mockRestoreRefundMutate = jest.fn();
 
 jest.mock('../../../hooks/useExpenses', () => ({
   useExpensesForMonth: jest.fn(() => ({
@@ -172,6 +174,11 @@ jest.mock('../../../hooks/useExpenses', () => ({
   useDeleteExpenseItem: jest.fn(() => ({ mutate: mockDeleteExpenseItemMutate })),
   useRestoreExpense: jest.fn(() => ({ mutate: mockRestoreExpenseMutate })),
   useRestoreExpenseItem: jest.fn(() => ({ mutate: mockRestoreExpenseItemMutate })),
+}));
+
+jest.mock('../../../hooks/useRefunds', () => ({
+  useDeleteRefund: jest.fn(() => ({ mutate: mockDeleteRefundMutate })),
+  useRestoreRefund: jest.fn(() => ({ mutate: mockRestoreRefundMutate })),
 }));
 
 // ─── Navigation mock ──────────────────────────────────────────────────────────
@@ -200,11 +207,28 @@ const MOCK_EXPENSE: Expense = {
   id: 'exp-1',
   name: 'Lunch',
   amount: 15,
+  refundedAmount: 0,
+  netAmount: 15,
   budget: 20,
   date: '2024-01-15',
   isDeductible: false,
   items: [],
   attachments: [],
+  refunds: [],
+};
+
+const MOCK_REFUND = {
+  id: 'ref-1',
+  name: 'Returned shoes',
+  date: '2024-01-10',
+  amount: 5,
+};
+
+const MOCK_REFUNDED_EXPENSE: Expense = {
+  ...MOCK_EXPENSE,
+  refundedAmount: 5,
+  netAmount: 10,
+  refunds: [MOCK_REFUND],
 };
 
 const MOCK_ITEM: ExpenseItem = {
@@ -219,6 +243,7 @@ const MOCK_ITEM: ExpenseItem = {
 const MOCK_EXPENSE_WITH_ITEMS: Expense = {
   ...MOCK_EXPENSE,
   amount: 5,
+  netAmount: 5,
   items: [MOCK_ITEM],
 };
 
@@ -532,5 +557,249 @@ describe('ExpenseListScreen — attachments entry point', () => {
     await render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
 
     expect(screen.queryByTestId('expense-attachments-exp-1')).toBeNull();
+  });
+});
+
+// ─── Refunds (#699) ──────────────────────────────────────────────────────────
+
+describe('ExpenseListScreen — refunds', () => {
+  const setExpenses = (expenses: Expense[]) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (jest.requireMock('../../../hooks/useExpenses') as any).useExpensesForMonth.mockReturnValue({
+      data: expenses,
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: jest.fn(),
+    });
+  };
+
+  const setRole = (role: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (jest.requireMock('../../../store/projectStore') as any).useProjectStore.mockReturnValue({
+      selectedProject: { project: { id: 'proj-1' }, role },
+      currency: 'EUR',
+    });
+  };
+
+  beforeEach(() => {
+    mockNavigate.mockReset();
+    mockGoBack.mockReset();
+    mockCaptureError.mockReset();
+    mockDeleteRefundMutate.mockReset();
+    mockRestoreRefundMutate.mockReset();
+    MockSwipeableRow.mockReset();
+    MockUndoToast.mockReset();
+    setRole('Manager');
+    setExpenses([MOCK_REFUNDED_EXPENSE]);
+  });
+
+  it('shows the net amount and a refunded indicator on a refunded expense row', async () => {
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+
+    const amount = screen.getByTestId('expense-amount-exp-1');
+    expect(amount).toHaveTextContent(/10/);
+    expect(amount).not.toHaveTextContent(/15/);
+
+    const indicator = screen.getByTestId('expense-refunded-exp-1');
+    expect(indicator).toHaveTextContent(/5/);
+  });
+
+  it('shows the gross amount and no refunded indicator when there are no refunds', async () => {
+    setExpenses([MOCK_EXPENSE]);
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+
+    expect(screen.getByTestId('expense-amount-exp-1')).toHaveTextContent(/15/);
+    expect(screen.queryByTestId('expense-refunded-exp-1')).toBeNull();
+  });
+
+  it('uses the net amount in the summary total', async () => {
+    setExpenses([MOCK_REFUNDED_EXPENSE, { ...MOCK_EXPENSE, id: 'exp-2', netAmount: 5 }]);
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+
+    // 10 net + 5 net = 15 net (gross would be 30)
+    expect(screen.getByTestId('expense-total')).toHaveTextContent(/15/);
+  });
+
+  it('lists the refunds with name, date and amount in the expanded section', async () => {
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+
+    expect(screen.getByTestId('refund-row-ref-1')).toBeTruthy();
+    expect(screen.getByText('Returned shoes')).toBeTruthy();
+    expect(screen.getByTestId('refund-date-ref-1')).toBeTruthy();
+    expect(screen.getByTestId('refund-amount-ref-1')).toHaveTextContent(/5/);
+  });
+
+  it('shows an empty-refunds hint when the expense has no refunds', async () => {
+    setExpenses([MOCK_EXPENSE]);
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+
+    expect(screen.getByTestId('refunds-empty-exp-1')).toHaveTextContent('LabelNoRefunds');
+  });
+
+  it('navigates to the refund form from the add-refund entry point', async () => {
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('refund-add-exp-1'));
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('RefundForm', {
+      categoryId: 'cat-1',
+      month: '2024-01',
+      expenseId: 'exp-1',
+      expenseAmount: 15,
+      refundedAmount: 5,
+      expenseDate: '2024-01-15',
+    });
+  });
+
+  it('navigates to the refund form in edit mode with the initial values', async () => {
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('refund-edit-ref-1'));
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('RefundForm', {
+      categoryId: 'cat-1',
+      month: '2024-01',
+      expenseId: 'exp-1',
+      expenseAmount: 15,
+      refundedAmount: 5,
+      expenseDate: '2024-01-15',
+      refundId: 'ref-1',
+      initialValues: { name: 'Returned shoes', amount: 5, date: '2024-01-10' },
+    });
+  });
+
+  it('deletes a refund and restores it through the undo toast', async () => {
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('refund-delete-ref-1'));
+    });
+
+    expect(mockDeleteRefundMutate).toHaveBeenCalledWith(
+      { expenseId: 'exp-1', refundId: 'ref-1' },
+      expect.objectContaining({ onError: expect.any(Function) }),
+    );
+
+    const latestUndoCall = MockUndoToast.mock.calls[MockUndoToast.mock.calls.length - 1];
+    expect(latestUndoCall[0]?.visible).toBe(true);
+    await act(async () => {
+      latestUndoCall[0]?.onUndo?.();
+    });
+
+    expect(mockRestoreRefundMutate).toHaveBeenCalledWith(
+      { expenseId: 'exp-1', refundId: 'ref-1' },
+      expect.objectContaining({ onError: expect.any(Function) }),
+    );
+  });
+
+  it('hides refund write controls from viewers', async () => {
+    setRole('Viewer');
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+
+    expect(screen.getByTestId('refund-row-ref-1')).toBeTruthy();
+    expect(screen.queryByTestId('refund-add-exp-1')).toBeNull();
+    expect(screen.queryByTestId('refund-edit-ref-1')).toBeNull();
+    expect(screen.queryByTestId('refund-delete-ref-1')).toBeNull();
+  });
+
+  it('calls captureError with deleteRefund action when a refund delete fails', async () => {
+    const deleteError = new Error('delete refund failed');
+    mockDeleteRefundMutate.mockImplementation(
+      (_data: unknown, opts?: { onError?: (e: unknown) => void }) => {
+        opts?.onError?.(deleteError);
+      },
+    );
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('refund-delete-ref-1'));
+    });
+
+    await waitFor(() =>
+      expect(mockCaptureError).toHaveBeenCalledWith(
+        deleteError,
+        expect.objectContaining({ screen: 'ExpenseListScreen', action: 'deleteRefund' }),
+      ),
+    );
+  });
+
+  it('calls captureError with restoreRefund action when a refund restore fails', async () => {
+    const restoreError = new Error('restore refund failed');
+    mockRestoreRefundMutate.mockImplementation(
+      (_data: unknown, opts?: { onError?: (e: unknown) => void }) => {
+        opts?.onError?.(restoreError);
+      },
+    );
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('refund-delete-ref-1'));
+    });
+
+    const latestUndoCall = MockUndoToast.mock.calls[MockUndoToast.mock.calls.length - 1];
+    await act(async () => {
+      latestUndoCall[0]?.onUndo?.();
+    });
+
+    await waitFor(() =>
+      expect(mockCaptureError).toHaveBeenCalledWith(
+        restoreError,
+        expect.objectContaining({ screen: 'ExpenseListScreen', action: 'restoreRefund' }),
+      ),
+    );
   });
 });

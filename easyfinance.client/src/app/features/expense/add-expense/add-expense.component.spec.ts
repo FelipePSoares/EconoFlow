@@ -129,6 +129,9 @@ describe('AddExpenseComponent', () => {
     expense.isDeductible = isDeductible;
     expense.temporaryAttachmentIds = [];
     expense.items = [];
+    expense.refunds = [];
+    expense.refundedAmount = 0;
+    expense.netAmount = expense.amount;
     expense.attachments = isDeductible ? [{
       id: 'proof-1',
       name: 'invoice.pdf',
@@ -235,5 +238,46 @@ describe('AddExpenseComponent', () => {
     expect(expenseServiceMock.uploadTemporaryAttachmentWithProgress).not.toHaveBeenCalled();
     expect(component.pendingDeductibleProofFileName).toBeNull();
   });
-});
 
+  it('should show the already-refunded amount when editing an expense with refunds', () => {
+    const expense = createExpense(false);
+    expense.refundedAmount = 300;
+    expense.netAmount = 900;
+    expense.refunds = [{
+      id: 'refund-1',
+      name: 'Returned item',
+      date: new Date('2026-03-02T00:00:00Z'),
+      amount: 300
+    }];
+
+    setupComponent(expense);
+
+    const refundedInfo = fixture.nativeElement.querySelector('[data-testid="expense-refunded-info"]');
+    expect(refundedInfo).not.toBeNull();
+    expect(refundedInfo.textContent).toContain('300');
+  });
+
+  it('should not allow saving an amount below the already-refunded total', async () => {
+    const expense = createExpense(false);
+    expense.refundedAmount = 300;
+    expense.netAmount = 900;
+    expense.refunds = [{
+      id: 'refund-1',
+      name: 'Returned item',
+      date: new Date('2026-03-02T00:00:00Z'),
+      amount: 300
+    }];
+
+    setupComponent(expense);
+    component.amount?.setValue(299.99);
+    fixture.detectChanges();
+
+    expect(component.amount?.hasError('min')).toBeTrue();
+    const submitButton = fixture.nativeElement.querySelector('button[type=submit]') as HTMLButtonElement;
+    expect(submitButton.disabled).toBeTrue();
+
+    await component.save();
+
+    expect(expenseServiceMock.update).not.toHaveBeenCalled();
+  });
+});

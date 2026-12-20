@@ -440,4 +440,22 @@ You will be redirect in 5 seconds ...</value>
   <data name="ExpoPushTokenNotOwned" xml:space="preserve">
     <value>Token does not belong to this user.</value>
   </data>
+  <data name="RefundNotFound" xml:space="preserve">
+    <value>Refund not found.</value>
+  </data>
+  <data name="InvalidRefundId" xml:space="preserve">
+    <value>Invalid refund id.</value>
+  </data>
+  <data name="RefundExceedsExpenseAmount" xml:space="preserve">
+    <value>The total refunded amount cannot exceed the expense amount.</value>
+  </data>
+  <data name="RefundDateBeforeExpenseDate" xml:space="preserve">
+    <value>The refund date cannot be before the expense date.</value>
+  </data>
+  <data name="RefundDateInFuture" xml:space="preserve">
+    <value>The refund date cannot be in the future.</value>
+  </data>
+  <data name="ExpenseAmountCantBeLessThanRefundedAmount" xml:space="preserve">
+    <value>The expense amount cannot be less than the total refunded amount.</value>
+  </data>
 </root>

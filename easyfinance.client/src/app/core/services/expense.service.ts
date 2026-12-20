@@ -4,6 +4,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, filter, map } from 'rxjs';
 import { Operation } from 'fast-json-patch';
 import { Expense } from '../models/expense';
+import { Refund } from '../models/refund';
 import { Attachment } from '../models/attachment';
 import { AttachmentType } from '../enums/attachment-type';
 import { formatDate } from '../utils/date';
@@ -182,5 +183,43 @@ export class ExpenseService {
     return this.http.put('/api/projects/' + projectId + '/categories/' + categoryId + '/expenses/' + expenseId + '/expenseItems/' + expenseItemId + '/restore', null, {
       observe: 'response'
     }).pipe(map(res => res.ok));
+  }
+
+  getRefunds(projectId: string, categoryId: string, expenseId: string): Observable<Refund[]> {
+    return this.http.get<Refund[]>(this.getRefundsUrl(projectId, categoryId, expenseId), {
+      observe: 'body',
+      responseType: 'json'
+    });
+  }
+
+  addRefund(projectId: string, categoryId: string, expenseId: string, refund: Refund): Observable<Refund> {
+    return this.http.post<Refund>(this.getRefundsUrl(projectId, categoryId, expenseId), refund, {
+      observe: 'body',
+      responseType: 'json'
+    });
+  }
+
+  updateRefund(projectId: string, categoryId: string, expenseId: string, refundId: string, patch: Operation[]): Observable<Refund> {
+    return this.http.patch<Refund>(this.getRefundsUrl(projectId, categoryId, expenseId) + '/' + refundId, patch, {
+      observe: 'body',
+      responseType: 'json'
+    });
+  }
+
+  removeRefund(projectId: string, categoryId: string, expenseId: string, refundId: string): Observable<boolean> {
+    return this.http.delete(this.getRefundsUrl(projectId, categoryId, expenseId) + '/' + refundId, {
+      observe: 'response',
+      context: new HttpContext().set(SUPPRESS_SUCCESS_NOTIFICATION, true)
+    }).pipe(map(res => res.ok));
+  }
+
+  restoreRefund(projectId: string, categoryId: string, expenseId: string, refundId: string): Observable<boolean> {
+    return this.http.put(this.getRefundsUrl(projectId, categoryId, expenseId) + '/' + refundId + '/restore', null, {
+      observe: 'response'
+    }).pipe(map(res => res.ok));
+  }
+
+  private getRefundsUrl(projectId: string, categoryId: string, expenseId: string): string {
+    return '/api/projects/' + projectId + '/categories/' + categoryId + '/expenses/' + expenseId + '/refunds';
   }
 }

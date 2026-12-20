@@ -34,11 +34,11 @@
                   </div>
                 } @else {
                   <app-swipe-delete-row
-                    [disabled]="!canAddOrEdit() || isArchived"
+                    [disabled]="!canAddOrEdit() || isArchived || isWideScreen"
                     actionIcon="trash"
                     (actionTriggered)="swipeDeleteExpense(expense)">
                     <div class="d-flex align-items-center expense-item px-3">
-                      @if(canAddOrEdit() || (expense.items && expense.items.length > 0)) {
+                      @if(canAddOrEdit() || (expense.items && expense.items.length > 0) || hasRefunds(expense)) {
                         <button class="btn btn-link p-0 me-3"
                           (click)="toggleExpand(expense.id)"
                           [attr.aria-expanded]="isExpanded(expense.id)">
@@ -63,6 +63,29 @@
                                 (click)="startMoveExpense(expense)">
                                 <i class="bi bi-arrow-left-right"></i>
                               </button>
+                              @if (canManageRefunds()) {
+                                <button
+                                  name="refund"
+                                  class="btn btn-outline-secondary"
+                                  data-testid="add-refund-action"
+                                  [attr.aria-label]="'ButtonAddRefund' | translate"
+                                  [title]="'ButtonAddRefund' | translate"
+                                  (click)="startCreateRefund(expense)">
+                                  <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                              }
+                              @if (isWideScreen && !isArchived) {
+                                <button
+                                  type="button"
+                                  name="delete"
+                                  class="btn btn-outline-danger"
+                                  data-testid="delete-expense-button"
+                                  [attr.aria-label]="'ButtonDelete' | translate"
+                                  [title]="'ButtonDelete' | translate"
+                                  (click)="swipeDeleteExpense(expense)">
+                                  <i class="bi bi-trash"></i>
+                                </button>
+                              }
                             </div>
                           }
                         </div>
@@ -91,6 +114,13 @@
                               {{ 'DeductibleProofAttached' | translate }}
                             </span>
                           }
+                        }
+
+                        @if (hasRefunds(expense)) {
+                          <span class="expense-flag expense-flag-refund" data-testid="expense-refunded-flag">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>
+                            {{ 'RefundedSummary' | translate: { refunded: formatCurrency(expense.getRefunded()), net: formatCurrency(expense.getNet()) } }}
+                          </span>
                         }
                       </div>
 
@@ -123,7 +153,7 @@
                         </app-expense-item>
                       } @else {
                         <app-swipe-delete-row
-                          [disabled]="!canAddOrEdit() || isArchived"
+                          [disabled]="!canAddOrEdit() || isArchived || isWideScreen"
                           actionIcon="trash"
                           (actionTriggered)="swipeDeleteSubExpense(expense, subExpense)">
                           <div class="d-flex align-items-center mb-2">
@@ -186,6 +216,18 @@
                                   (click)="startMoveSubExpense(expense, subExpense)">
                                   <i class="bi bi-arrow-left-right"></i>
                                 </button>
+                                @if (isWideScreen && !isArchived) {
+                                  <button
+                                    type="button"
+                                    name="delete-sub"
+                                    class="btn btn-outline-danger"
+                                    data-testid="delete-sub-expense-button"
+                                    [attr.aria-label]="'ButtonDelete' | translate"
+                                    [title]="'ButtonDelete' | translate"
+                                    (click)="swipeDeleteSubExpense(expense, subExpense)">
+                                    <i class="bi bi-trash"></i>
+                                  </button>
+                                }
                               </div>
                             }
                           </div>
@@ -210,6 +252,100 @@
                           <i class="bi bi-plus me-1"></i>
                           {{ 'ButtonAddItem' | translate }}
                         </button>
+                      </div>
+                    }
+
+                    @if (hasRefunds(expense) || canManageRefunds() || isCreatingRefund(expense)) {
+                      <div class="refunds-section mt-3 border-top pt-2" data-testid="expense-refunds-section">
+                      <h3 class="fs-6 fw-semibold mb-2">{{ 'Refunds' | translate }}</h3>
+
+                      @for (refund of expense.refunds; track refund.id) {
+                        @if (isEditingRefund(expense, refund)) {
+                          <app-refund
+                            [projectId]="projectId"
+                            [categoryId]="categoryId"
+                            [expenseId]="expense.id"
+                            [expense]="expense"
+                            [refund]="refund"
+                            [inlineMode]="true"
+                            (saved)="onRefundSaved()"
+                            (canceled)="cancelRefundForm()">
+                          </app-refund>
+                        } @else {
+                          <app-swipe-delete-row
+                            [disabled]="!canManageRefunds() || isWideScreen"
+                            actionIcon="trash"
+                            (actionTriggered)="swipeDeleteRefund(expense, refund)">
+                            <div class="d-flex align-items-center mb-2 refund-row" data-testid="expense-refund-row">
+                              <div class="flex-grow-1">
+                                <span class="fw-normal refund-name">{{ refund.name }}</span>
+
+                                <p class="text-muted fs-6 mb-1">
+                                  <span class="me-3 refund-date">
+                                    <i class="bi bi-calendar me-1"></i>
+                                    {{ refund.date | date: 'shortDate' : undefined : currentLanguage }}
+                                  </span>
+                                  <span class="text-nowrap refund-amount privacy-sensitive-value">
+                                    <i class="bi bi-cash-coin me-1"></i>
+                                    {{ refund.amount | currencyFormat }}
+                                  </span>
+                                </p>
+                              </div>
+
+                              @if (canManageRefunds()) {
+                                <div class="btn-group btn-group-sm">
+                                  <button
+                                    name="edit-refund"
+                                    class="btn btn-outline-secondary"
+                                    data-testid="edit-refund-button"
+                                    [attr.aria-label]="'ButtonEditRefund' | translate"
+                                    [title]="'ButtonEditRefund' | translate"
+                                    (click)="startEditRefund(expense, refund)">
+                                    <i class="bi bi-pencil-square"></i>
+                                  </button>
+                                  @if (isWideScreen) {
+                                    <button
+                                      type="button"
+                                      name="delete-refund"
+                                      class="btn btn-outline-danger"
+                                      data-testid="delete-refund-button"
+                                      [attr.aria-label]="'ButtonDelete' | translate"
+                                      [title]="'ButtonDelete' | translate"
+                                      (click)="swipeDeleteRefund(expense, refund)">
+                                      <i class="bi bi-trash"></i>
+                                    </button>
+                                  }
+                                </div>
+                              }
+                            </div>
+                          </app-swipe-delete-row>
+                        }
+                      }
+
+                      @if (isCreatingRefund(expense)) {
+                        <app-refund
+                          [projectId]="projectId"
+                          [categoryId]="categoryId"
+                          [expenseId]="expense.id"
+                          [expense]="expense"
+                          [inlineMode]="true"
+                          (saved)="onRefundSaved()"
+                          (canceled)="cancelRefundForm()">
+                        </app-refund>
+                      }
+
+                      @if (canManageRefunds() && !isCreatingRefund(expense)) {
+                        <div class="mt-2">
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            data-testid="add-refund-button"
+                            (click)="startCreateRefund(expense)">
+                            <i class="bi bi-plus me-1"></i>
+                            {{ 'ButtonAddRefund' | translate }}
+                          </button>
+                        </div>
+                      }
                       </div>
                     }
                   </div>

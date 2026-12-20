@@ -41,8 +41,7 @@ namespace EasyFinance.Domain.Financial
                 if (Date < SystemClock.TodayDate.AddYears(-5))
                     response.AddErrorMessage(nameof(Date), string.Format(ValidationMessages.CantAddExpenseOlderThanYears, 5));
 
-                if (Amount < 0)
-                    response.AddErrorMessage(nameof(Amount), string.Format(ValidationMessages.PropertyCantBeLessThanZero, nameof(Amount)));
+                ValidateAmount(response);
 
                 if (string.IsNullOrEmpty(CreatorName) && CreatedBy == default)
                     response.AddErrorMessage(nameof(CreatedBy), string.Format(ValidationMessages.PropertyCantBeNull, nameof(CreatedBy)));
@@ -88,6 +87,12 @@ namespace EasyFinance.Domain.Financial
         {
             ArgumentNullException.ThrowIfNull(attachment);
             Attachments.Remove(attachment);
+        }
+
+        protected virtual void ValidateAmount(AppResponse response)
+        {
+            if (Amount < 0)
+                response.AddErrorMessage(nameof(Amount), string.Format(ValidationMessages.PropertyCantBeLessThanZero, nameof(Amount)));
         }
     }
 }

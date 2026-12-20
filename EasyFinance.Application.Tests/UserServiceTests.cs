@@ -7,7 +7,9 @@ using EasyFinance.Application.Features.ExpenseItemService;
 using EasyFinance.Application.Features.ExpenseService;
 using EasyFinance.Application.Features.IncomeService;
 using EasyFinance.Application.Features.ProjectService;
+using EasyFinance.Application.Features.RefundService;
 using EasyFinance.Application.Features.UserService;
+using EasyFinance.Common.Tests.AccessControl;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.FinancialProject;
 using EasyFinance.Infrastructure;
@@ -26,6 +28,7 @@ namespace EasyFinance.Application.Tests
         private readonly Mock<IExpenseService> expenseServiceMock;
         private readonly Mock<IExpenseItemService> expenseItemServiceMock;
         private readonly Mock<IIncomeService> incomeServiceMock;
+        private readonly Mock<IRefundService> refundServiceMock;
         private readonly Mock<IProjectService> projectServiceMock;
         private readonly Mock<IUnitOfWork> unitOfWorkMock;
         private readonly UserService userService;
@@ -49,6 +52,7 @@ namespace EasyFinance.Application.Tests
             this.expenseServiceMock = new Mock<IExpenseService>();
             this.expenseItemServiceMock = new Mock<IExpenseItemService>();
             this.incomeServiceMock = new Mock<IIncomeService>();
+            this.refundServiceMock = new Mock<IRefundService>();
             this.projectServiceMock = new Mock<IProjectService>();
             this.unitOfWorkMock = new Mock<IUnitOfWork>();
 
@@ -57,6 +61,7 @@ namespace EasyFinance.Application.Tests
                 this.expenseServiceMock.Object,
                 this.expenseItemServiceMock.Object,
                 this.incomeServiceMock.Object,
+                this.refundServiceMock.Object,
                 this.projectServiceMock.Object,
                 this.unitOfWorkMock.Object
                 );
@@ -309,6 +314,26 @@ namespace EasyFinance.Application.Tests
 
             // Assert
             result.Should().Be("<p>This action is permanent and cannot be undone. Are you sure you want to delete your account?</p><p><span class=\"danger\" >You are associated as a sole administrator of the projects below:</span></p><ul><li>Test Project</li></ul><p>Please transfer the administration to another user before deleting your account. Otherwise, the project(s) will be deleted also.</p>");
+        }
+
+        [Fact]
+        public async Task DeleteUserAsync_ShouldRemoveRefundCreatorLinks()
+        {
+            // Arrange
+            var user = new UserBuilder().AddId(Guid.NewGuid()).Build();
+            this.userManagerMock.Setup(manager => manager.UpdateAsync(user)).ReturnsAsync(IdentityResult.Success);
+            this.userManagerMock.Setup(manager => manager.DeleteAsync(user)).ReturnsAsync(IdentityResult.Success);
+            this.projectServiceMock.Setup(service => service.DeleteOrRemoveLinkAsync(user)).ReturnsAsync(AppResponse.Success());
+            this.expenseServiceMock.Setup(service => service.RemoveLinkAsync(user)).ReturnsAsync(AppResponse.Success());
+            this.expenseItemServiceMock.Setup(service => service.RemoveLinkAsync(user)).ReturnsAsync(AppResponse.Success());
+            this.incomeServiceMock.Setup(service => service.RemoveLinkAsync(user)).ReturnsAsync(AppResponse.Success());
+            this.refundServiceMock.Setup(service => service.RemoveLinkAsync(user)).ReturnsAsync(AppResponse.Success());
+
+            // Act
+            await this.userService.DeleteUserAsync(user);
+
+            // Assert
+            this.refundServiceMock.Verify(service => service.RemoveLinkAsync(user), Times.Once);
         }
 
         private string GenerateToken(User user, string secretKey, string action = "confirm_delete")

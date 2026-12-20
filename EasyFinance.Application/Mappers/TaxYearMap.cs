@@ -64,7 +64,7 @@ namespace EasyFinance.Application.Mappers
                 ExpenseItemId = null,
                 Name = expense.Name,
                 Date = expense.Date,
-                Amount = expense.Amount
+                Amount = expense.NetAmount
             };
         }
 

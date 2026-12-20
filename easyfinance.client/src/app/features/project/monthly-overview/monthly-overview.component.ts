@@ -7,6 +7,7 @@ import { TranslateService, TranslateDirective, TranslatePipe } from '@ngx-transl
 import { BaseChartDirective } from 'ng2-charts';
 import { filter, forkJoin } from 'rxjs';
 import { Category } from '../../../core/models/category';
+import { Expense } from '../../../core/models/expense';
 import { Income } from '../../../core/models/income';
 import { CategoryService } from '../../../core/services/category.service';
 import { GlobalService } from '../../../core/services/global.service';
@@ -292,11 +293,17 @@ export class MonthlyOverviewComponent implements OnInit, AfterViewInit {
 
   private toExpenseEntries(categories: Category[]): ExpenseEntry[] {
     return categories.flatMap(category =>
-      (category.expenses || []).flatMap(expense =>
-        expense.items && expense.items.length
-          ? expense.items.map(item => ({ date: item.date, amount: Number(item.amount || 0) }))
-          : [{ date: expense.date, amount: Number(expense.amount || 0) }]
-      )
+      (category.expenses || []).flatMap(expense => {
+        if (this.hasRefunds(expense)) {
+          return [{ date: expense.date, amount: this.getNetAmount(expense) }];
+        }
+
+        if (expense.items && expense.items.length) {
+          return expense.items.map(item => ({ date: item.date, amount: Number(item.amount || 0) }));
+        }
+
+        return [{ date: expense.date, amount: this.getNetAmount(expense) }];
+      })
     );
   }
 
@@ -304,10 +311,18 @@ export class MonthlyOverviewComponent implements OnInit, AfterViewInit {
     return categories
       .map(category => ({
         name: category.name,
-        amount: (category.expenses || []).reduce((sum, expense) => sum + Number(expense.amount || 0), 0)
+        amount: (category.expenses || []).reduce((sum, expense) => sum + this.getNetAmount(expense), 0)
       }))
       .filter(item => item.amount > 0)
       .sort((a, b) => b.amount - a.amount);
+  }
+
+  private getNetAmount(expense: Expense): number {
+    return Number(expense.netAmount ?? expense.amount ?? 0);
+  }
+
+  private hasRefunds(expense: Expense): boolean {
+    return (expense.refunds?.length ?? 0) > 0 || Number(expense.refundedAmount ?? 0) > 0;
   }
 
   private toDoughnutChartData(data: { name: string; amount: number }[], colors: string[]): ChartData<'doughnut'> {

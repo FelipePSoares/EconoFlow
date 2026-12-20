@@ -127,6 +127,14 @@ namespace EasyFinance.Application.Features.CategoryService
                                     .Where(e => e.Date >= from && e.Date < to && !e.IsDeleted))
                                         .ThenInclude(e => e.Items.Where(i => !i.IsDeleted))
                                             .ThenInclude(i => i.Attachments)
+                        .Include(p => p.Categories
+                            .Where(c =>
+                                c.Expenses.Any(e => e.Date >= from && e.Date < to && !e.IsDeleted)
+                                || !c.IsArchived
+                            ))
+                                .ThenInclude(c => c.Expenses
+                                    .Where(e => e.Date >= from && e.Date < to && !e.IsDeleted))
+                                        .ThenInclude(e => e.Refunds)
                         .IgnoreQueryFilters() // ignore global IsArchived filter
                         .FirstOrDefaultAsync(p => p.Id == projectId))?
                         .Categories
@@ -175,6 +183,9 @@ namespace EasyFinance.Application.Features.CategoryService
                     .ThenInclude(c => c.Expenses.Where(e => e.Date.Year == year && !e.IsDeleted))
                     .ThenInclude(e => e.Items.Where(i => !i.IsDeleted))
                     .ThenInclude(i => i.Attachments)
+                    .Include(p => p.Categories)
+                    .ThenInclude(c => c.Expenses.Where(e => e.Date.Year == year && !e.IsDeleted))
+                    .ThenInclude(e => e.Refunds)
                     .IgnoreQueryFilters() // disables the global filter IsArchived
                     .FirstOrDefaultAsync(p => p.Id == projectId))?
                     .Categories
@@ -189,6 +200,9 @@ namespace EasyFinance.Application.Features.CategoryService
                 await unitOfWork.CategoryRepository
                 .NoTrackable()
                 .Include(c => c.Expenses)
+                    .ThenInclude(e => e.Items.Where(i => !i.IsDeleted))
+                .Include(c => c.Expenses)
+                    .ThenInclude(e => e.Refunds.Where(r => !r.IsDeleted))
                 .IgnoreQueryFilters() // disables the global filter IsArchived
                 .FirstOrDefaultAsync(p => p.Id == categoryId);
 

@@ -166,5 +166,61 @@ namespace EasyFinance.Server.Tests
             this.requestDelegateMock.Invocations.Count().Should().Be(1);
             this.accessControlService.Verify(acs => acs.HasAuthorization(It.IsAny<Guid>(), It.IsAny<Guid>(), Role.Manager), Times.Once);
         }
+
+        [Fact]
+        public async Task InvokeAsync_GetRefunds_ShouldRequireViewerAuthorization()
+        {
+            // Arrange
+            var routeValues = new Dictionary<string, object?>()
+            {
+                { "Action", "Get" },
+                { "Controller", "Refunds" },
+                { "ProjectId", "54993d43-1ddd-4d83-a05a-addca7fce71d" }
+            };
+            this.httpRequest.Setup(hr => hr.RouteValues).Returns(new Microsoft.AspNetCore.Routing.RouteValueDictionary(routeValues));
+            this.httpRequest.Setup(hr => hr.Method).Returns("GET");
+
+            var user = new ClaimsPrincipal(new ClaimsIdentity(new List<Claim>()
+            {
+                new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString())
+            }));
+            this.httpContext.Setup(hc => hc.User).Returns(user);
+            this.accessControlService.Setup(acs => acs.HasAuthorization(It.IsAny<Guid>(), It.IsAny<Guid>(), Role.Viewer)).Returns(true);
+
+            // Act
+            await this.projectAuthorization.InvokeAsync(this.httpContext.Object, this.accessControlService.Object, this.projectService.Object);
+
+            // Assert
+            this.requestDelegateMock.Invocations.Count().Should().Be(1);
+            this.accessControlService.Verify(acs => acs.HasAuthorization(It.IsAny<Guid>(), It.IsAny<Guid>(), Role.Viewer), Times.Once);
+        }
+
+        [Fact]
+        public async Task InvokeAsync_PatchRefund_ShouldRequireManagerAuthorization()
+        {
+            // Arrange
+            var routeValues = new Dictionary<string, object?>()
+            {
+                { "Action", "Update" },
+                { "Controller", "Refunds" },
+                { "ProjectId", "54993d43-1ddd-4d83-a05a-addca7fce71d" }
+            };
+            this.httpRequest.Setup(hr => hr.RouteValues).Returns(new Microsoft.AspNetCore.Routing.RouteValueDictionary(routeValues));
+            this.httpRequest.Setup(hr => hr.Method).Returns("PATCH");
+
+            var user = new ClaimsPrincipal(new ClaimsIdentity(new List<Claim>()
+            {
+                new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString())
+            }));
+            this.httpContext.Setup(hc => hc.User).Returns(user);
+            this.accessControlService.Setup(acs => acs.HasAuthorization(It.IsAny<Guid>(), It.IsAny<Guid>(), Role.Manager)).Returns(true);
+
+            // Act
+            await this.projectAuthorization.InvokeAsync(this.httpContext.Object, this.accessControlService.Object, this.projectService.Object);
+
+            // Assert
+            this.requestDelegateMock.Invocations.Count().Should().Be(1);
+            this.accessControlService.Verify(acs => acs.HasAuthorization(It.IsAny<Guid>(), It.IsAny<Guid>(), Role.Manager), Times.Once);
+        }
     }
 }

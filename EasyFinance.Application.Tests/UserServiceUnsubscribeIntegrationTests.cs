@@ -5,6 +5,7 @@ using EasyFinance.Application.Features.ExpenseService;
 using EasyFinance.Application.Features.IncomeService;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Application.Features.ProjectService;
+using EasyFinance.Application.Features.RefundService;
 using EasyFinance.Application.Features.UserService;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.Account;
@@ -34,6 +35,7 @@ namespace EasyFinance.Application.Tests
             services.AddScoped<IExpenseService, ExpenseService>();
             services.AddScoped<IExpenseItemService, ExpenseItemService>();
             services.AddScoped<IIncomeService, IncomeService>();
+            services.AddScoped<IRefundService, RefundService>();
             services.AddScoped<IAttachmentService, AttachmentService>();
             services.AddSingleton<IMinioS3Client>(new EasyFinance.Common.Tests.FakeMinioS3Client());
             services.AddSingleton<IAttachmentStorageService>(sp => new MinioAttachmentStorageService(

@@ -255,7 +255,7 @@ export class ProjectOverviewComponent implements OnInit {
       .flatMap(category => category.expenses)
       .reduce(
         (totals, expense) => {
-          const amountInCents = this.toCents(expense.amount);
+          const amountInCents = this.toCents(expense.getNet());
           const budgetInCents = this.toCents(expense.budget);
           const overspendInCents = Math.max(amountInCents - budgetInCents, 0);
           const spendInCents = amountInCents - overspendInCents;
@@ -308,7 +308,7 @@ export class ProjectOverviewComponent implements OnInit {
           category.expenses?.forEach(expense => {
             const expenseDate = toLocalDate(expense.date);
             const key = `${expenseDate.getFullYear()}-${String(expenseDate.getMonth() + 1).padStart(2, '0')}`;
-            const amount = Number(expense.amount || 0);
+            const amount = Number(expense.netAmount ?? expense.amount ?? 0);
 
             if (expensesByMonth.has(key)) {
               expensesByMonth.set(key, (expensesByMonth.get(key) || 0) + amount);

@@ -69,11 +69,22 @@ export interface Expense {
   id: string;
   name: string;
   date: string;
+  /** Gross/original expense amount. Net spend is `netAmount`. */
   amount: number;
+  refunds: Refund[];
+  refundedAmount: number;
+  netAmount: number;
   budget: number;
   isDeductible: boolean;
   attachments: ExpenseAttachment[];
   items: ExpenseItem[];
+}
+
+export interface Refund {
+  id: string;
+  name: string;
+  date: string;
+  amount: number;
 }
 
 export interface ExpenseItem {
@@ -127,6 +138,12 @@ export interface CreateExpenseRequest {
   amount: number;
   budget: number;
   isDeductible: boolean;
+}
+
+export interface CreateRefundRequest {
+  name: string;
+  date: string;
+  amount: number;
 }
 
 export interface CreateIncomeRequest {

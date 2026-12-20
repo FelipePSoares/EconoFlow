@@ -84,8 +84,8 @@ namespace EasyFinance.Server.Controllers
             var monthsToExtrapolate = 12 - lastBudgetedMonth;
 
             var totalBudget = expenses.Sum(e => e.Budget) + (budgetInLastMonth * monthsToExtrapolate);
-            var totalOverspend = expenses.Sum(e => Math.Max(0, e.Amount - e.Budget));
-            var totalSpend = expenses.Sum(e => e.Amount);
+            var totalOverspend = expenses.Sum(e => Math.Max(0, e.NetAmount - e.Budget));
+            var totalSpend = expenses.Sum(e => e.NetAmount);
 
             // TotalSpend stays net of the overspend: the clients add TotalOverspend back to get
             // the gross spend (see annual-overview.component.ts), so returning the gross figure
@@ -109,7 +109,7 @@ namespace EasyFinance.Server.Controllers
                 .Select(category => new
                 {
                     Name = category.Name,
-                    Amount = category.Expenses?.Sum(expense => expense.Amount) ?? 0
+                    Amount = category.Expenses?.Sum(expense => expense.NetAmount) ?? 0
                 })
                 .Where(item => item.Amount > 0)
                 .OrderByDescending(item => item.Amount)

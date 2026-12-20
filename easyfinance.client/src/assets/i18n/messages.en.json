@@ -486,5 +486,16 @@
   "UndoArchive": "Archived. Undo?",
   "ButtonUndo": "Undo",
   "About": "About",
-  "VersionLabel": "Version"
+  "VersionLabel": "Version",
+  "Refunds": "Refunds",
+  "ButtonAddRefund": "Add Refund",
+  "ButtonEditRefund": "Edit Refund",
+  "FieldRefundName": "Refund Name",
+  "PlaceholderRefundName": "E.g., Returned item, Warranty refund",
+  "RefundRemainingAmount": "Remaining refundable",
+  "RefundedSummary": "Refunded {{refunded}} · Net {{net}}",
+  "ExpenseRefundedAmount": "Refunded amount",
+  "RefundExceedsRemainingAmount": "The refund amount cannot exceed the remaining refundable amount.",
+  "RefundDateInFuture": "The refund date cannot be in the future.",
+  "RefundDateBeforeExpense": "The refund date cannot be before the expense date."
 }

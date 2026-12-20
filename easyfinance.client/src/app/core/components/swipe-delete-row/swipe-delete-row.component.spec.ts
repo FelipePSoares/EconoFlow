@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { SwipeDeleteRowComponent } from './swipe-delete-row.component';
 
 describe('SwipeDeleteRowComponent', () => {
@@ -8,8 +9,13 @@ describe('SwipeDeleteRowComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [SwipeDeleteRowComponent]
+      imports: [SwipeDeleteRowComponent],
+      providers: [...provideTranslateService()]
     }).compileComponents();
+
+    const translateService = TestBed.inject(TranslateService);
+    translateService.setTranslation('en', { ButtonDelete: 'Delete', ButtonArchive: 'Archive' });
+    translateService.use('en');
 
     fixture = TestBed.createComponent(SwipeDeleteRowComponent);
     component = fixture.componentInstance;
@@ -39,6 +45,41 @@ describe('SwipeDeleteRowComponent', () => {
 
       expect(component.offset()).toBe(0);
       expect(component.isOpen()).toBeFalse();
+    });
+
+    it('should not emit while disabled', () => {
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+      let emitted = false;
+      component.actionTriggered.subscribe(() => emitted = true);
+
+      component.triggerAction();
+
+      expect(emitted).toBeFalse();
+    });
+  });
+
+  describe('action button', () => {
+    it('should label the delete action for screen readers', () => {
+      const actionBtn = el.querySelector('.swipe-action-btn') as HTMLButtonElement;
+
+      expect(actionBtn.getAttribute('aria-label')).toBe('Delete');
+    });
+
+    it('should label the archive action for screen readers', () => {
+      fixture.componentRef.setInput('actionIcon', 'archive');
+      fixture.detectChanges();
+      const actionBtn = el.querySelector('.swipe-action-btn') as HTMLButtonElement;
+
+      expect(actionBtn.getAttribute('aria-label')).toBe('Archive');
+    });
+
+    it('should be disabled while the row is disabled', () => {
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+      const actionBtn = el.querySelector('.swipe-action-btn') as HTMLButtonElement;
+
+      expect(actionBtn.disabled).toBeTrue();
     });
   });
 
@@ -83,6 +124,65 @@ describe('SwipeDeleteRowComponent', () => {
       } as unknown as PointerEvent);
 
       expect(setCaptureSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not start dragging while disabled', () => {
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+      const wrapper = el.querySelector('.swipe-wrapper') as HTMLElement;
+      const setCaptureSpy = spyOn(wrapper, 'setPointerCapture');
+      const content = el.querySelector('.swipe-content') as HTMLElement;
+
+      component.onPointerDown(makePointerDownEvent(content, wrapper));
+
+      expect(setCaptureSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when disabled', () => {
+    it('should close an open row', () => {
+      component.offset.set(-70);
+      component.isOpen.set(true);
+
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+
+      expect(component.offset()).toBe(0);
+      expect(component.isOpen()).toBeFalse();
+    });
+
+    it('should ignore pointer moves after a drag is interrupted by disabling', () => {
+      const wrapper = el.querySelector('.swipe-wrapper') as HTMLElement;
+      const content = el.querySelector('.swipe-content') as HTMLElement;
+      spyOn(wrapper, 'setPointerCapture');
+      component.onPointerDown({
+        clientX: 200,
+        clientY: 50,
+        pointerId: 1,
+        target: content,
+        currentTarget: wrapper,
+        preventDefault: () => { /* no-op */ }
+      } as unknown as PointerEvent);
+      component.onPointerMove({
+        clientX: 140,
+        clientY: 50,
+        currentTarget: wrapper,
+        preventDefault: () => { /* no-op */ }
+      } as unknown as PointerEvent);
+      expect(component.offset()).toBe(-60);
+
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+      component.onPointerMove({
+        clientX: 80,
+        clientY: 50,
+        currentTarget: wrapper,
+        preventDefault: () => { /* no-op */ }
+      } as unknown as PointerEvent);
+      component.onPointerUp();
+
+      expect(component.offset()).toBe(0);
+      expect(component.isOpen()).toBeFalse();
     });
   });
 
