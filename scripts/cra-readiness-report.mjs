@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '..');
-const RUNBOOK_PATH = resolve(repositoryRoot, 'docs', 'cra-incident-reporting.md');
+const RUNBOOK_PATH = resolve(repositoryRoot, 'docs', 'security', 'cra-incident-reporting.md');
 
 const MARK = { ok: 'OK  ', warn: 'WARN', fail: 'FAIL' };
 
@@ -44,7 +44,7 @@ try {
   runbook = readFileSync(RUNBOOK_PATH, 'utf8');
 } catch {
   // The only hard failure: without the runbook there is nothing to assess.
-  console.error(`${MARK.fail} docs/cra-incident-reporting.md could not be read`);
+  console.error(`${MARK.fail} docs/security/cra-incident-reporting.md could not be read`);
   process.exit(1);
 }
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * Fails when `npm audit` reports a HIGH or CRITICAL advisory that is not listed in
- * `docs/security-exceptions.md`.
+ * `docs/security/security-exceptions.md`.
  *
  * The repository keeps a small, explicitly documented allow-list of advisories that
  * cannot be patched from inside this repository (the upstream project ships no fixed
  * release, or the only fixed release is a breaking/ESM-only major). Everything else
  * must be upgraded, so CI fails here instead of letting the advisory rot in the
- * lock file. See `docs/security-exceptions.md` for the rationale of every entry.
+ * lock file. See `docs/security/security-exceptions.md` for the rationale of every entry.
  *
  * Usage:
  *   node scripts/audit-gate.mjs easyfinance.client
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '..');
 const projectRoot = process.argv[2] ? resolve(process.argv[2]) : process.cwd();
-const exceptionsPath = resolve(repositoryRoot, 'docs/security-exceptions.md');
+const exceptionsPath = resolve(repositoryRoot, 'docs/security/security-exceptions.md');
 
 const FAIL_AT_OR_ABOVE = new Set(['high', 'critical']);
 
@@ -151,6 +151,6 @@ for (const offender of offenders) {
 }
 console.error(
   '\n[audit-gate] Upgrade the dependency, or - only when the advisory is genuinely' +
-    '\n  unfixable from this repository - add a row to docs/security-exceptions.md.',
+    '\n  unfixable from this repository - add a row to docs/security/security-exceptions.md.',
 );
 process.exit(1);

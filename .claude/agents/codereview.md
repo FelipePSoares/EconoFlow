@@ -26,7 +26,7 @@ Categorise every changed file into:
 - **Backend** — `EasyFinance.*/**` or `*.cs` / `*.csproj` at solution root
 - **Frontend** — `easyfinance.client/**`
 - **Mobile** — `econoflow-mobile/**`
-- **Docs** — `requirements.md`, `architecture.md`, `CLAUDE.md`, `AGENTS.md`, `README.md`
+- **Docs** — `docs/**/*.md`, `architecture.md`, `requirements.md`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `SECURITY.md`
 - **Infrastructure** — CI/CD, scripts, Docker, config
 
 ---
@@ -162,11 +162,24 @@ Flag any new exported function or component added without a corresponding Jest t
 
 ## Step 5 — Documentation freshness
 
-Read `requirements.md` and `architecture.md`. Compare against the diff. Flag a doc update as **required** if the change introduces or removes:
+Start at [`docs/README.md`](../../docs/README.md), then open the relevant pages from the
+architecture and requirements indexes. The root `architecture.md` and `requirements.md` are
+navigation maps; they are not the place for new detail. Flag a doc update as **required** if the
+change introduces or removes:
 
-- A new functional feature (endpoint, entity, user-facing behaviour) → `requirements.md`
-- A new layer, library, pattern, middleware, or structural decision → `architecture.md`
-- A new dev command, env var, or config key → `CLAUDE.md` (root) and/or `econoflow-mobile/AGENTS.md` if mobile-specific
+- A new functional feature (endpoint, entity, user-facing behaviour) → the matching page under
+  `docs/requirements/shared/`, `docs/requirements/web/screens.md` or
+  `docs/requirements/mobile/screens.md`.
+- A new layer, library, pattern, middleware, storage/output contract or structural decision → the
+  matching page under `docs/architecture/`; update `docs/architecture/shared/decisions.md` when the
+  rationale changes.
+- A new dev command, environment variable or config key → `docs/development/commands.md` and/or
+  `docs/architecture/backend/configuration.md`; mobile-specific rules also go in
+  `econoflow-mobile/AGENTS.md`.
+- A new security or compliance artefact → the matching page under `docs/security/` and, for
+  dependency/release controls, `docs/architecture/shared/supply-chain-security.md`.
+
+Update the root maps or root `AGENTS.md` only when the documentation route or a hard rule changes.
 
 For each flag: quote the new code and state exactly which section of which document needs updating.
 

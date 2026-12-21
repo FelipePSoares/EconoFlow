@@ -1,4 +1,4 @@
-# EconoFlow â€” Docker container & registry publishing
+# EconoFlow — Docker container & registry publishing
 
 This describes the production **container image** for EconoFlow: what it
 contains, the runtime configuration it needs, and how the GitHub Actions
@@ -211,9 +211,9 @@ and redeploy the new digest when a security release is published.
 Self-hosters are the deployers this product's Annex II information is written for: the full
 instructions for a secure installation and configuration, the expected environment, the update
 process and the vulnerability reporting channel are in
-[`docs/security-user-guide.md`](security-user-guide.md) and at
+[`docs/security/security-user-guide.md`](../security/security-user-guide.md) and at
 <https://econoflow.pt/security>. The support period and the end-of-support notice are stated in
-[`SECURITY.md`](../SECURITY.md).
+[`SECURITY.md`](../../SECURITY.md).
 
 ## Runtime environment variables
 
@@ -231,7 +231,7 @@ production build), in addition to `appsettings.json`:
 | `EconoFlow_SECRET_KEY_FOR_DELETE_TOKEN` | Secret that signs account-delete tokens (32+ chars) — validated at start-up, not at request time. | **yes** |
 | `EconoFlow_USER_KEY_SALT` | Salt hashed into every client-side user encryption key (32+ chars) — validated at start-up. | **yes** |
 | `EconoFlow_UNSUBSCRIBE_HMAC_SECRET` | HMAC key for unsubscribe-link signatures (32+ chars) — validated at start-up. | **yes** |
-| `SMTP_HOST` / `SMTP_USERNAME` / `SMTP_PASSWORD` | Outbound e-mail over SMTP â€” `Program.cs` throws in non-Development when the SMTP settings are incomplete. | **yes** |
+| `SMTP_HOST` / `SMTP_USERNAME` / `SMTP_PASSWORD` | Outbound e-mail over SMTP — `Program.cs` throws in non-Development when the SMTP settings are incomplete. | **yes** |
 | `SMTP_PORT` / `SMTP_SECURE_SOCKET` | SMTP port (default `587`) and TLS mode: `Auto`, `None`, `StartTls` or `SslOnConnect` (default `Auto`). | no |
 | `SMTP_FROM_ADDRESS` / `SMTP_FROM_NAME` | From address/name used for every outbound e-mail (defaults `noreply@econoflow.pt` / `NoReply EconoFlow`). | no |
 | `SMTP_TIMEOUT_SECONDS` | Timeout for SMTP connect/authenticate/send, in seconds (default `30`). | no |
@@ -243,7 +243,7 @@ production build), in addition to `appsettings.json`:
 | `ForwardedHeaders__KnownProxies__0` … | A single trusted proxy address, for a proxy that has no network range of its own. It is the alternative to `ForwardedHeaders__KnownNetworks__0`, not an addition to it. | when applicable |
 | `EconoFlow_TURNSTILE_SECRET_KEY` / `EconoFlow_TURNSTILE_SITE_KEY` | Cloudflare Turnstile. | when used |
 | `EconoFlow_EXPO_PUSH_ACCESS_TOKEN` | Expo push notifications. | when used |
-| `EconoFlow_KEY_ENCRYPT_ACTIVE` | Enables DPAPI key protection (Windows only â€” not applicable to the Linux image). | no |
+| `EconoFlow_KEY_ENCRYPT_ACTIVE` | Enables DPAPI key protection (Windows only — not applicable to the Linux image). | no |
 
 Other sections (`WebPush:PublicKey/PrivateKey`, `Serilog:WriteTo:*`) are configured
 either via `appsettings.json` overrides or future env/config substitution by the
@@ -270,7 +270,7 @@ proxy (`src/proxy.conf.js` `/api` context) and any ingress rule forwarding
 
 The readiness probe checks the database with `AspNetCore.HealthChecks.NpgSql`, registered
 only when the store is relational. PostgreSQL is the only relational database, so there is
-no second provider to mismatch it against â€” but it is still selected from
+no second provider to mismatch it against — but it is still selected from
 `DatabaseProviderInfo` rather than assumed, because a SQL Server probe pointed at a
 PostgreSQL connection string once failed at startup.
 
@@ -321,7 +321,7 @@ For all non-probe traffic, the app honours the proxied scheme via
 `UseForwardedHeaders` (runs first). It trusts `X-Forwarded-Proto`/`X-Forwarded-For`
 only from the networks in `ForwardedHeaders:KnownNetworks`
 (default `10.42.0.0/16`, the k3s pod CIDR; override with
-`ForwardedHeaders__KnownNetworks__0=â€¦` env vars when the cluster uses different
+`ForwardedHeaders__KnownNetworks__0=…` env vars when the cluster uses different
 CIDRs or the proxy runs with `hostNetwork`). This makes HSTS, HTTPS redirects for
 direct HTTP access, callback URLs and client-IP logging behave correctly behind
 Traefik. The health-probe bypass above remains necessary: kubelet probes reach the

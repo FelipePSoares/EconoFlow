@@ -253,7 +253,7 @@ jobs:
             - 'econoflow-mobile/tsconfig.json'
             - 'econoflow-mobile/.eslintrc.js'
             - 'scripts/audit-gate.mjs'
-            - 'docs/security-exceptions.md'
+            - 'docs/security/security-exceptions.md'
 
     - name: Install Node.js
       if: steps.mobile-changes.outputs.mobile == 'true'

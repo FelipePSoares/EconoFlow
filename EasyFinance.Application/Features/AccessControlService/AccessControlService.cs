@@ -327,8 +327,9 @@ namespace EasyFinance.Application.Features.AccessControlService
                 await userManager.UpdateAsync(userProject.User);
             }
 
-            // NOTE: requirements.md:69 requires operations that would leave a project without any
-            // Admin to be rejected. That rule is not enforced on this path (pre-existing gap).
+            // NOTE: docs/requirements/shared/projects-and-categories.md ("Membership & Invitations")
+            // requires operations that would leave a project without any Admin to be rejected.
+            // That rule is not enforced on this path (pre-existing gap).
 
             unitOfWork.UserProjectRepository.Delete(userProject);
             await unitOfWork.CommitAsync();

@@ -111,7 +111,7 @@ test('every patched advisory is resolved in the lock file', async (t) => {
 });
 
 test('the accepted-advisory allow-list stays small and justified', () => {
-  const markdown = readFileSync(resolve(repositoryRoot, 'docs/security-exceptions.md'), 'utf8');
+  const markdown = readFileSync(resolve(repositoryRoot, 'docs/security/security-exceptions.md'), 'utf8');
   const rows = markdown
     .split(/\r?\n/)
     .map((line) => line.split('|').map((cell) => cell.trim()))
