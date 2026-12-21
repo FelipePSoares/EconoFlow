@@ -18,6 +18,13 @@ The objective with EconoFlow is create a simple system to track your expenses an
 
 Try and use it in our [live](https://www.econoflow.pt) project.
 
+## 📚 Documentation
+
+Start at the [documentation index](docs/README.md). The [architecture map](architecture.md) and
+[requirements map](requirements.md) are short entry points into focused pages for the backend,
+web, mobile, shared data model, security and operations. Working as an agent? Start with
+[AGENTS.md](AGENTS.md).
+
 ## 🗺️ Roadmap
 
 * [EconoFlow development plan and progress](https://github.com/users/FelipePSoares/projects/1)
@@ -115,14 +122,14 @@ The application is distributed as a single container (ASP.NET Core API + Angular
 built on every push to `master` and published to the self-hosted Gitea registry
 (`gitea.fpssoftware.uk`). Each build carries the commit-SHA tag and the moving `master`
 tag for test deployments; production `latest` moves only in a platform release. See
-[docs/docker.md](docs/docker.md) for the image, required runtime environment variables
-and the GitHub secrets, and [docs/releasing.md](docs/releasing.md) for the release
+[docs/development/docker.md](docs/development/docker.md) for the image, required runtime environment variables
+and the GitHub secrets, and [docs/development/releasing.md](docs/development/releasing.md) for the release
 process and tag policy.
 
 The security-update support period and the user-facing security instructions — how to report a
 vulnerability, how to configure a self-hosted deployment safely, and how updates arrive — are
 published at [econoflow.pt/security](https://econoflow.pt/security), with the long form in
-[docs/security-user-guide.md](docs/security-user-guide.md) and the policy in
+[docs/security/security-user-guide.md](docs/security/security-user-guide.md) and the policy in
 [SECURITY.md](SECURITY.md).
 
 ## 📦 Releases
@@ -133,7 +140,7 @@ tags. A platform version increase, not an ordinary merge, is what publishes
 GitHub tag/release. The running platform version is shown in Settings → Account on
 the website; the installed app version and build are shown on the Profile screen.
 
-See [docs/releasing.md](docs/releasing.md) for the steps.
+See [docs/development/releasing.md](docs/development/releasing.md) for the steps.
 
 ## Contributors
 

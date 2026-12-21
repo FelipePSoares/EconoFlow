@@ -38,7 +38,7 @@ const SECURITY_TXT_PATH = 'easyfinance.client/src/.well-known/security.txt';
 const SECURITY_POLICY_PATH = 'SECURITY.md';
 
 /** Art. 14 reporting runbook. */
-const INCIDENT_RUNBOOK_PATH = 'docs/cra-incident-reporting.md';
+const INCIDENT_RUNBOOK_PATH = 'docs/security/cra-incident-reporting.md';
 
 /** Generates the CycloneDX SBOM for a .NET project. */
 const SBOM_SCRIPT_PATH = 'scripts/generate-sbom.mjs';
@@ -298,7 +298,7 @@ const SECURITY_PAGE_TEMPLATE_PATH =
   'easyfinance.client/src/app/features/not-authenticated-area/security/security.component.html';
 
 /** The narrative Annex II guide, mirrored by the in-product page. */
-const SECURITY_GUIDE_PATH = 'docs/security-user-guide.md';
+const SECURITY_GUIDE_PATH = 'docs/security/security-user-guide.md';
 
 test('SECURITY.md honours a rolling support period for every delivery mode', () => {
   // The owner settled on one rule for all three delivery modes: security
@@ -368,7 +368,7 @@ test('the Annex II user instructions are published', () => {
 
   for (const [document, text] of [
     [SECURITY_GUIDE_PATH, guide],
-    ['docs/docker.md', read('docs/docker.md')],
+    ['docs/development/docker.md', read('docs/development/docker.md')],
   ]) {
     assert.match(
       text,

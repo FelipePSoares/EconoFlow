@@ -27,7 +27,7 @@ binding today.
 | Technical documentation (Annex VII) | 🔴 Absent (#1073) |
 | SBOM | 🟢 **Generated per release** (#1065) |
 | Security update support period | 🟢 Rolling 12-month rule per delivery mode, owner-confirmed (#1069) |
-| User instructions (Annex II) | 🟢 `/security` page, `docs/security-user-guide.md` (#1069) |
+| User instructions (Annex II) | 🟢 `/security` page, `docs/security/security-user-guide.md` (#1069) |
 | Conformity assessment & CE marking (Annex VIII) | 🔴 Not performed (#1074) |
 
 ### Implemented since the initial assessment
@@ -38,12 +38,12 @@ most risk:
 - The support period is one rolling rule (12 months after a release, for every delivery mode),
   published with the end-of-support notice mechanism in `SECURITY.md`, and the Annex II user
   instructions are published in product at `/security` (English and Portuguese) and in
-  `docs/security-user-guide.md`; `econoflow-mobile/src/utils/legalLinks.ts` opens the same page
+  `docs/security/security-user-guide.md`; `econoflow-mobile/src/utils/legalLinks.ts` opens the same page
   from the mobile profile screen.
 
 - `SECURITY.md` and `easyfinance.client/src/.well-known/security.txt` publish the coordinated
   vulnerability disclosure channel (Annex I, Part II, point 2).
-- `docs/cra-incident-reporting.md` is the Article 14 runbook: triggers, 24 h / 72 h / 14 d /
+- `docs/security/cra-incident-reporting.md` is the Article 14 runbook: triggers, 24 h / 72 h / 14 d /
   1 month deadlines, the SRP destination, roles and reporting templates.
 - `scripts/generate-sbom.mjs` produces a CycloneDX SBOM covering NuGet, both npm trees and the
   base images; `Release.yml` and `docker-publish.yml` publish it as a release artefact.
@@ -172,10 +172,10 @@ Credit where due — these map directly to CRA Annex I obligations and are alrea
 | Data at rest | Data Protection keys persisted to the DB (`PersistKeysToDbContext`), optional DPAPI on Windows |
 | Reduce attack surface (I.2(1)) | Non-root container user (`USER 1654`), Swagger disabled outside Development |
 | Security testing (II.3) | CodeQL (C#, JS/TS, Actions) on push, PR and weekly cron |
-| Vulnerability *analysis* (II.1) | `audit-gate.mjs` fails CI on unexcepted high/critical npm advisories; documented, time-boxed exception register in `docs/security-exceptions.md`; `dotnet list package --vulnerable`; Dependabot across npm, NuGet, Actions |
+| Vulnerability *analysis* (II.1) | `audit-gate.mjs` fails CI on unexcepted high/critical npm advisories; documented, time-boxed exception register in `docs/security/security-exceptions.md`; `dotnet list package --vulnerable`; Dependabot across npm, NuGet, Actions |
 | Coordinated disclosure (II.2) | …**missing** — see §5.2 |
 
-The `docs/security-exceptions.md` register in particular is exactly the kind of documented
+The `docs/security/security-exceptions.md` register in particular is exactly the kind of documented
 risk-acceptance record a CRA assessor wants to see. Keep it.
 
 ---
@@ -223,7 +223,7 @@ provided for 5 years from release"), and surface it in the product and on the we
 > validated once, before the host is built, on the same terms as SMTP. Outside Development a
 > missing, blank or too-short secret fails the start-up with a single message naming every
 > offending variable; Development keeps working defaults and logs a warning. See
-> [Required secrets](../architecture.md#required-secrets-start-up-validation).
+> [Required secrets](../architecture/backend/hosting.md#required-secrets-start-up-validation).
 > The original findings are kept below for the record.
 
 Environment-supplied secrets mostly fail *closed*, which is good — but inconsistently and
@@ -282,7 +282,7 @@ tag on a token-bearing workflow is an avoidable supply-chain risk (Annex I(2)(1)
 > detected type is the one stored and later served. Disguised executables, scripts and
 > truncated files are rejected with a `.resx`-backed message keyed to `contentType`, and
 > downloads carry `Content-Disposition: attachment` plus `X-Content-Type-Options: nosniff`.
-> See [architecture.md § 9](../architecture.md#content-verification).
+> See [Attachments](../architecture/backend/attachments.md#content-verification).
 > The original finding is kept below for the record.
 
 `AttachmentUploadPolicy` allowed PDF/JPEG/PNG/WebP/HEIC by *declared* `Content-Type` only, with
@@ -336,4 +336,3 @@ actually governed by the CRA". Items 4–8 are hardening on a foundation that is
 better than average. Items 9–10 are the conformity deliverables due in December 2027.
 
 The backlog is tracked in #1075.
-

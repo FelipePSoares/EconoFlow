@@ -1,159 +1,92 @@
-# EconoFlow / EasyFinance
+# EconoFlow / EasyFinance — Agent Guide
 
-## MANDATORY Development Workflow
+> **Summary:** The mandatory entry point for agents working in EconoFlow.
+> It holds the hard rules, a routing table and the most-used commands; detail lives in `docs/`.
+>
+> **Read this when:** you start any task in this repository.
+>
+> **Related:** [Documentation index](docs/README.md), [Architecture map](architecture.md), [Requirements map](requirements.md), [Development workflow](docs/development/workflow.md), [Commands](docs/development/commands.md).
 
-> **Every code change — no matter how small — must complete all four steps in order. There are no exceptions. A task is not done when the code compiles or looks correct. A task is done only when all four steps below are fully satisfied.**
+**Product:** EconoFlow. **Codebase name:** EasyFinance. **Sub-projects:** ASP.NET Core 10 backend,
+Angular web client and React Native / Expo mobile app. PostgreSQL is the only relational database.
 
-**Definition of "done":**
-- [ ] Failing tests were written and confirmed red before any implementation code was touched
-- [ ] Implementation is complete
-- [ ] All tests pass and lint is clean
-- [ ] Architecture compliance self-review passed with no violations
+## Hard rules
 
-Skipping any step means the task is incomplete, regardless of whether the code appears to work.
+- **Test-first.** Write or update a failing test and confirm it is red before implementation. No exceptions.
+- **Respect layer direction:** `Infrastructure → Domain → Application → Persistence → Server`. Web and
+  mobile speak HTTP only. Do not add AutoMapper; use manual `.ToDTO()` / `.ToEntity()` mappers.
+- **Domain mutation is explicit.** Private setters and `SetXxx()` methods only; every entity
+  self-validates through `Validate`. All time-dependent code reads the shared `SystemClock`.
+- **Use `AppResponse` / `AppResponse<T>`** from `FpsSoftware.Chassis` as the universal result
+  type. Service methods return `AppResponse<T>`, and expected business failures return
+  `AppResponse.Error(...)` rather than throwing.
+- **Reads use `NoTrackable()`**, and a write path commits once with `await unitOfWork.CommitAsync()`.
+- **Respect project-scoped routing and authorization.** Controllers under
+  `api/Projects/{projectId}/Categories/{categoryId}/[controller]` are intercepted by
+  `ProjectAuthorizationMiddleware`; membership management still needs explicit `Admin` checks.
+- **No hard-coded user-visible strings or colours.** Use `.resx` / generated message classes on the
+  backend, `@ngx-translate` on web, `react-i18next` and `useAppTheme()` on mobile. Tokens and other
+  sensitive mobile data go in `expo-secure-store`, never `AsyncStorage`.
+- **PostgreSQL is the only relational store; S3-compatible object storage is the only attachment
+  backend.** There is no local-disk fallback.
+- **Do not commit secrets, tokens or personal data.** Supply secrets through the environment or the
+  deployment secret store.
+- **Update the docs with the change.** Put behaviour changes under `docs/requirements/`, design or
+  configuration changes under `docs/architecture/` (or `docs/development/` for operations), and
+  change this guide only when routing or hard rules change.
 
----
+## Read only what you need
 
-### Step 1 — Write failing tests FIRST
+| You are changing… | Start here |
+|---|---|
+| Any task — find the right document | [docs/README.md](docs/README.md) |
+| Backend, API, domain, persistence, hosting, auth, attachments, jobs or configuration | [docs/architecture/backend/_index.md](docs/architecture/backend/_index.md) |
+| Web shell, routes, interceptors, upload UI, i18n | [docs/architecture/web/overview.md](docs/architecture/web/overview.md) |
+| Mobile navigation, state, theme, telemetry, device integrations | [docs/architecture/mobile/overview.md](docs/architecture/mobile/overview.md) and [econoflow-mobile/AGENTS.md](econoflow-mobile/AGENTS.md) |
+| Cross-layer system map, data model, security, testing, deployment or decisions | [docs/architecture/_index.md](docs/architecture/_index.md) |
+| What a feature must do | [docs/requirements/_index.md](docs/requirements/_index.md) |
+| Company projects and unpaid invoices | [the frozen contract](docs/architecture/backend/company-projects-contract.md) |
+| Security, CRA or dependency exceptions | [docs/security/_index.md](docs/security/_index.md) |
+| Test-first workflow, review gates and definition of done | [docs/development/workflow.md](docs/development/workflow.md) |
+| Exact commands | [docs/development/commands.md](docs/development/commands.md) |
+| Containers, configuration and release process | [Docker](docs/development/docker.md), [Releasing](docs/development/releasing.md) |
 
-**STOP. Do not open any implementation file yet.**
+## Mandatory workflow
 
-- Identify all existing tests that cover the area you are about to change:
-  - Backend: `*.Tests/` projects (xUnit, files ending in `Tests.cs`)
-  - Frontend: `*.spec.ts` files alongside the changed component/service
-  - Mobile: `*.test.ts` / `*.test.tsx` files in `econoflow-mobile/`
-- Write or update the tests that cover the new or modified behaviour.
-- Run them and confirm they **fail**. Tests that were never red prove nothing — a green test written after the implementation does not count.
+Follow [docs/development/workflow.md](docs/development/workflow.md). In order:
 
-Only after you have a failing test may you move to Step 2.
+1. **Write the failing tests first** for the changed behaviour; run them and confirm they are red.
+2. **Implement the change**, keeping it focused and following the linked architecture pages.
+3. **Run the full test suite and lint** for every changed sub-project and fix all failures.
+4. **Complete the review gate.** Under `AGENTS.md`, perform the architecture-compliance self-review.
+   In **Claude Code**, Step 4 is replaced by the independent `codereview` subagent gate, repeated
+   until its report has no Action Items.
 
-### Step 2 — Implement the change
+A task is not done until its tests are green, lint is clean, and the applicable Step 4 gate passes.
 
-- Follow all architecture patterns documented in this file.
-- Keep changes focused: do not refactor unrelated code in the same commit.
+## Most-used commands
 
-### Step 3 — Run tests and lint
-
-Run the full suite for every sub-project that has changed files:
-
-| Sub-project | Test command | Lint / Analysis command |
-|-------------|-------------|------------------------|
+| Sub-project | Test | Lint / analysis |
+|---|---|---|
 | Backend | `dotnet test` | `dotnet format --verify-no-changes --no-restore` |
-| Frontend | `cd easyfinance.client && npm test -- --watch=false --browsers=ChromeHeadless` | `cd easyfinance.client && npm run lint` |
+| Web | `cd easyfinance.client && npm test -- --watch=false --browsers=ChromeHeadless` | `cd easyfinance.client && npm run lint` |
 | Mobile | `cd econoflow-mobile && npm test && npm run typecheck` | `cd econoflow-mobile && npm run lint` |
+| Scripts | `node --test "scripts/*.test.mjs"` | — |
 
-**STOP. Do not proceed to Step 4 if any test fails or any lint error exists.** Fix every failure first.
-
-### Step 4 — Architecture compliance self-review
-
-Once all tests are green and lint is clean, perform a self-review against the rules in this file before considering the task done. Verify every item below — quote the offending line when a violation is found:
-
-- [ ] No Clean Architecture layer dependency violations
-- [ ] Domain entity patterns respected (private setters, `SetXxx()`, `Validate` property)
-- [ ] `AppResponse<T>` used for all service return types; no exceptions for business failures
-- [ ] `NoTrackable()` used for read queries; single `CommitAsync()` per write path
-- [ ] API routes follow the `api/Projects/{projectId}/Categories/{categoryId}/[controller]` pattern
-- [ ] No hard-coded user-visible strings (use `.resx` / `react-i18next`)
-- [ ] No hard-coded colours in mobile (use `useAppTheme()`)
-- [ ] Sensitive data stored via `expo-secure-store`, not `AsyncStorage`
-- [ ] `requirements.md`, `architecture.md`, or `AGENTS.md` updated if the change introduces new features, patterns, or configuration
-- [ ] Every new public method or component has a corresponding test
-
-Fix every violation found. Re-run tests after fixes. **The task is not complete until tests are green, lint is clean, and every checklist item above is confirmed.**
-
----
-
-## Project Overview
-
-Public name **EconoFlow**, internal codebase name **EasyFinance** — appears in namespaces, project names, and file paths. Three sub-projects in one repo:
-
-| Directory | Stack |
-|-----------|-------|
-| `EasyFinance.*` (6 csproj) | ASP.NET Core 10 Clean Architecture |
-| `easyfinance.client/` | Angular 21 SPA |
-| `econoflow-mobile/` | React Native 0.88 + Expo SDK 58 |
-
----
-
-## Backend
-
-### Commands
-
-```powershell
-dotnet run --project ./EasyFinance.Server --urls https://localhost:7003/
-dotnet test                                           # all test projects
-dotnet test EasyFinance.Application.Tests/            # single project
-dotnet format --verify-no-changes --no-restore        # code style check
-dotnet list package --vulnerable --include-transitive # NuGet vulnerability scan
-```
-
-### Code analysis
-
-- `Directory.Build.props` at repo root enables `TreatWarningsAsErrors`, `EnableNETAnalyzers`, `AnalysisLevel=latest`, `EnforceCodeStyleInBuild`
-- `Roslynator.Analyzers` runs on all projects (added via `Directory.Build.props`)
-- Nullable-related warnings (`CS86xx`) are excluded from `TreatWarningsAsErrors` via `<WarningsNotAsErrors>` for projects that have `Nullable=disable`
-
-### CI / Pipelines
-
-- `global.json` pins the SDK to 10.0.0 (`rollForward: latestMajor`)
-- All `dotnet restore` / `dotnet build` / `dotnet test` commands target explicit `.csproj` files (never the `.sln`) to skip `easyfinance.client.esproj` which has no target framework
-- `EASBuild.yml` is mobile-only and not affected
-- `Release.yml` builds a test image on every push to `master` (`:<sha>` and `:master`); only a platform `VERSION` increase publishes `:<version>` and `:latest` and creates the GitHub tag/release. The APK is built only for an app version increase. `.github/workflows/BuildAndTests.yml` validates the same release metadata on pull requests. See `docs/releasing.md`.
-
-EF Core migration (note `--configuration release`):
-```powershell
-dotnet ef migrations add {Name} --context EasyFinanceDatabaseContext --project EasyFinance.Persistence --configuration release -s ./EasyFinance.Server
-```
-
-### Architecture pitfalls
-
-- **Infrastructure** targets `netstandard2.1` (shared primitives). All other layers target `net10.0`.
-- **`fpssoftware.chassis`** (private NuGet, `https://gitea.fpssoftware.uk/api/packages/fps-software/nuget/index.json`) holds application-agnostic building blocks: `AppResponse`/`AppMessage`/`Paging`/`AddPrefix`, `ChassisJsonFormatter`, `FlagsEnumArrayConverter`, generic middleware (correlation id, exception, localization, safe headers, security policy), and `JwtTokenService`/`JwtTokenSettings`/`AddChassisJwtBearer`. See `fps-software/chassis`.
-- **NuGet package source mapping**: the root `nuget.config` maps `fpssoftware.*` to the Gitea feed and `*` to nuget.org, so public packages are never queried against Gitea (every such lookup returns 403 and is retried, which slows restore and floods Gitea). A new private package is covered automatically only if its `PackageId` starts with `fpssoftware.` — a package published under any other id would route to nuget.org, so give it its own `<package pattern>` then. Never widen the Gitea entry to `*`. `scripts/nuget-source-mapping.test.ps1` enforces this and runs in `BuildAndTests.yml` and `codeql.yml`. The Docker build restores from that same file: the `Dockerfile` `COPY`s the root `nuget.config` and promotes `GITEA_NUGET_*` to `ENV`. Do not swap that for `dotnet nuget add source` — the user-level config it writes has no mapping, so the image build queries Gitea for every public package and fails with `NU1301`.
-- **AppResponse<T>** (`FpsSoftware.Chassis`) is the universal return type. Never throw for expected business failures; return `AppResponse.Error(...)`.
-- **Entity mutation**: private setters + `SetXxx()` methods only. Never assign properties directly.
-- **No AutoMapper**. Manual extension methods in `EasyFinance.Application/Mappers/` (`.ToDTO()`, `.ToEntity()`).
-- **Validation messages** live in `.resx` files in `EasyFinance.Infrastructure`, accessed via auto-generated `ValidationMessages` / `NotificationMessages` static classes. `ValidationMessages.Designer.cs` is gitignored (generated at build).
-- **JSON**: enums serialized as strings (`StringEnumConverter`), flag enums as arrays (`FlagsEnumArrayConverter`). `PATCH` uses `Microsoft.AspNetCore.JsonPatch`.
-
-### API routing & auth
-
-Route pattern: `api/Projects/{projectId}/Categories/{categoryId}/[controller]`
-
-`ProjectAuthorizationMiddleware` intercepts any route with `{projectId}`:
-- `GET` → requires `Role.Viewer`
-- All other methods → requires `Role.Manager`
-- Role hierarchy: `Viewer < Manager < Admin`
-
-### Testing
-
-- xUnit + FluentAssertions + Shouldly + Moq.
-- **Builders** in `EasyFinance.Common.Tests` (e.g., `ExpenseBuilder`, `UserBuilder`). Use instead of constructing entities directly.
-- Integration tests extend `BaseTests` → call `PrepareInMemoryDatabase()` in constructor/setup. Spins up EF Core in-memory DB with 3 seeded users + 3 projects (varying roles across `Admin`/`Manager`/`Viewer`). Each test run uses a unique DB name (`Guid`) to avoid parallel-test leakage.
-- .NET tests in CI: `dotnet test --configuration Debug --no-build --no-restore --verbosity normal --logger trx --collect:"XPlat Code Coverage"`
-
-## Frontend (Angular)
-
-```powershell
-cd easyfinance.client
-npm start                 # dev server on https://localhost:4200 (uses run-script-os)
-npm test                  # Karma/Jasmine
-npm run lint              # ESLint via angular-eslint
-npx cypress run           # headless E2E (requires backend at localhost:7003)
-```
-
-- CI runs Angular tests with `--watch=false --browsers=ChromeHeadlessCI`.
-- i18n via `@ngx-translate` — JSON files in `src/assets/i18n/`.
-- `core/` for singletons, `features/` per domain (project, category, expense, etc.).
-- Platform version lives in root `VERSION` and is generated into `easyfinance.client/src/assets/version.json` with `node scripts/version.mjs --sync`. It is not auto-bumped; bump it only for a platform release (see `docs/releasing.md`). The mobile app version is `econoflow-mobile/app.json` (`expo.version`, with an incrementing Android `versionCode`).
-
-## Mobile
-
-See `econoflow-mobile/AGENTS.md` for quick commands and `econoflow-mobile/setup.md` for the full emulator + local API dev workflow.
+Run the backend server with
+`dotnet run --project ./EasyFinance.Server --urls https://localhost:7003/`. The full command
+reference, migration commands, CI details and local stack options are in
+[docs/development/commands.md](docs/development/commands.md).
 
 ## Project conventions
 
-- **Branch naming**: `{feat|fix}/#{issue-number}_{short_description}` (e.g., `feat/#42_add-expense-attachment`)
-- **npm compatibility patches**: `easyfinance.client/patches/` and `econoflow-mobile/patches/` bridge consumer-side API/ESM mismatches when a patched transitive dependency cannot be consumed as-is. `patch-package` applies them from each project's `postinstall`; the versions are exact, so a Dependabot bump of a patched package fails the install until the patch is regenerated. See `docs/security-exceptions.md`.
-- **PRs target `master`**. Tests required. Code coverage target 80%+.
-- **No formatter config** in this repo (no `.prettierrc`, no `dotnet-format` config).
+- **Branch:** `{feat|fix}/#{issue-number}_{short_description}`; PRs target `master`.
+- **Tests and coverage:** tests are required; the coverage target is 80%+.
+- **Builders and fixtures:** use the builders in `EasyFinance.Common.Tests` rather than direct
+  entity construction; see [the testing architecture](docs/architecture/shared/testing.md).
+- **Package source mapping:** keep `fpssoftware.*` on the private Gitea feed and public packages on
+  nuget.org; see [supply-chain security](docs/architecture/shared/supply-chain-security.md).
+- **Formatting:** there is no repository formatter config (no `.prettierrc` and no
+  `dotnet-format` config); use the analyzers and configured commands.
+- **Versioning:** platform releases use root `VERSION`; app releases use
+  `econoflow-mobile/app.json`. Follow [the release guide](docs/development/releasing.md).

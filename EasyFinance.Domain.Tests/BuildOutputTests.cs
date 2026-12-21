@@ -17,7 +17,7 @@ namespace EasyFinance.Domain.Tests
     ///
     /// Directory.Build.props pins GenerateRuntimeConfigDevFile to false -- the SDK's own
     /// post-net6.0 default, which the Linux build did not honour here -- so builds started in this
-    /// repository do not write the file; the unit-tests job also drops it from the downloaded
+    /// repository do not write the file; the backend-tests job also drops it from the downloaded
     /// artifact before running the tests.
     /// </summary>
     public class BuildOutputTests

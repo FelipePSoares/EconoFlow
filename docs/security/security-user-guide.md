@@ -35,7 +35,7 @@ the end date:
 | Container image | On the page, in the repository's GitHub Security advisories and in the release notes, so an operator learns about it from the release feed they already follow |
 
 The notice names the release, the end date and what to upgrade to. See
-[`SECURITY.md`](../SECURITY.md) for the authoritative policy wording.
+[`SECURITY.md`](../../SECURITY.md) for the authoritative policy wording.
 
 ## 2. What the product expects from its environment
 
@@ -81,7 +81,7 @@ configuration values**. A deployer must provide:
 **The server refuses to start** when a required secret is missing, blank or shorter than 32
 characters, and names every offending variable in one message. That failure is deliberate: a
 deployment that starts without them is not secure. See
-[`docs/docker.md`](docker.md#runtime-environment-variables) for the complete list.
+[`docs/development/docker.md`](../development/docker.md#runtime-environment-variables) for the complete list.
 
 The image listens on plain HTTP on port `8080` and runs as a non-root user. It redirects
 every request that it does not already see as HTTPS, so a deployment behind a TLS-terminating
@@ -94,7 +94,7 @@ other proxy outside that range must be added explicitly:
 
 Without a scheme header — or with one sent from an untrusted address — the browser is
 redirected to `https://<host>:8080/`, which is plain HTTP on that port, and the application is
-unreachable. See [`docs/docker.md`](docker.md#runtime-environment-variables).
+unreachable. See [`docs/development/docker.md`](../development/docker.md#runtime-environment-variables).
 
 ## 3. Secure installation and configuration
 
@@ -138,7 +138,7 @@ unreachable. See [`docs/docker.md`](docker.md#runtime-environment-variables).
   the same configuration. No database migration step is separate from start-up: the image
   applies its own migrations when it starts.
 - The dependency exposure of every release is gated in CI (audit gate and Dependabot), and
-  each release publishes a CycloneDX SBOM (see `docs/cra-compliance-assessment.md`).
+  each release publishes a CycloneDX SBOM (see `docs/security/cra-compliance-assessment.md`).
 - **Apply a security release within a month of its publication.** If you cannot, say so at
   the address below so we can tell you what the exposure is and, where possible, offer a
   backport.
@@ -183,7 +183,7 @@ Include the affected product and version, a description and impact, the steps to
 and any proof of concept or logs. We acknowledge reports within one business day, and
 escalate immediately — including at weekends — for anything that could be an actively
 exploited vulnerability, which is what starts the 24-hour reporting clock of Article 14.
-The full policy is in [`SECURITY.md`](../SECURITY.md).
+The full policy is in [`SECURITY.md`](../../SECURITY.md).
 
 ## 7. Keeping users informed
 

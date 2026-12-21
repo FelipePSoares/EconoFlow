@@ -10,7 +10,7 @@ export const SECURITY_POLICY_PATH = '/security';
 export const SECURITY_REPORTING_ADDRESS = 'contact@econoflow.pt';
 
 /**
- * Date the security page and docs/security-user-guide.md were last revised.
+ * Date the security page and docs/security/security-user-guide.md were last revised.
  *
  * Bump it in the same commit as the copy; the page prints it verbatim.
  */

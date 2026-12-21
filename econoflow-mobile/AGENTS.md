@@ -90,7 +90,7 @@ through `getAppVersionInfo()` in `src/utils/appVersion.ts`, backed by
 `expo-application`'s native values. Do not show the release version from a copied
 constant; a null native value hides the line. `econoflow-mobile/app.json` is the
 release-line version: a release increases `expo.version` and `expo.android.versionCode`
-together (see [`docs/releasing.md`](../docs/releasing.md)).
+together (see [`docs/development/releasing.md`](../docs/development/releasing.md)).
 
 ## Quick commands
 
@@ -106,7 +106,7 @@ together (see [`docs/releasing.md`](../docs/releasing.md)).
 
 See [setup.md](./setup.md) for the full emulator + local API dev workflow, cert configuration, the Detox suite, and troubleshooting.
 
-**Jest and ESM-only dependencies.** The `jest.transformIgnorePatterns` allow-list in `package.json` decides which `node_modules` packages Babel transforms. The default React Native preset ignores all of them, so a package that ships **ESM only** (no CommonJS build) fails every suite that imports it with `Must use import to load ES Module`. Adding a package to that allow-list fixes **Jest only** — it does not change the Metro bundle. Metro still resolves the real module, so an ESM-only package whose consumer does `require()` and calls the default export as a function builds cleanly and then throws at runtime while the tests stay green. Do not "fix" such a package by adding it to the allow-list: keep the previous CommonJS version and record the advisory in [docs/security-exceptions.md](../docs/security-exceptions.md), or move the consumer to a version that supports ESM. `decode-uri-component` is the worked example — pinning its patched release in `overrides` broke `query-string` at runtime (PR #1106), which is why the chain was removed by moving `@react-navigation/native` instead. Where the consumer cannot be moved (Detox on `stream-json` 3, Karma/test-exclude on `glob` 15, `css-select` on `css-what` 8), the mismatch is bridged with a `patch-package` patch under `patches/` and recorded in [docs/security-exceptions.md](../docs/security-exceptions.md). Adding a package to the Jest allow-list is only acceptable when `npx expo export --platform android` (the real Metro bundle) also succeeds — the tests prove nothing about Metro.
+**Jest and ESM-only dependencies.** The `jest.transformIgnorePatterns` allow-list in `package.json` decides which `node_modules` packages Babel transforms. The default React Native preset ignores all of them, so a package that ships **ESM only** (no CommonJS build) fails every suite that imports it with `Must use import to load ES Module`. Adding a package to that allow-list fixes **Jest only** — it does not change the Metro bundle. Metro still resolves the real module, so an ESM-only package whose consumer does `require()` and calls the default export as a function builds cleanly and then throws at runtime while the tests stay green. Do not "fix" such a package by adding it to the allow-list: keep the previous CommonJS version and record the advisory in [docs/security/security-exceptions.md](../docs/security/security-exceptions.md), or move the consumer to a version that supports ESM. `decode-uri-component` is the worked example — pinning its patched release in `overrides` broke `query-string` at runtime (PR #1106), which is why the chain was removed by moving `@react-navigation/native` instead. Where the consumer cannot be moved (Detox on `stream-json` 3, Karma/test-exclude on `glob` 15, `css-select` on `css-what` 8), the mismatch is bridged with a `patch-package` patch under `patches/` and recorded in [docs/security/security-exceptions.md](../docs/security/security-exceptions.md). Adding a package to the Jest allow-list is only acceptable when `npx expo export --platform android` (the real Metro bundle) also succeeds — the tests prove nothing about Metro.
 
 ## Architecture compliance checklist (Step 4)
 
@@ -122,7 +122,7 @@ Verify every item below before marking the task done — quote the offending lin
 - [ ] Sensitive data stored via `expo-secure-store`, not `AsyncStorage`
 - [ ] No API keys, tokens, or secrets in source files, `app.json`, or `EXPO_PUBLIC_*` variables
 - [ ] Every new exported function or component has a corresponding Jest test
-- [ ] `econoflow-mobile/AGENTS.md` updated if the change introduces new patterns or configuration
+- [ ] `econoflow-mobile/AGENTS.md` or the matching [mobile architecture page](../docs/architecture/mobile/overview.md) updated if the change introduces new patterns or configuration
 
 **The task is not complete until tests are green, typecheck and lint are clean, and every checklist item above is confirmed.**
 
@@ -141,7 +141,7 @@ Verify every item below before marking the task done — quote the offending lin
 
 ## Company projects and invoices
 
-The frozen HTTP contract is [`docs/company-projects-contract.md`](../docs/company-projects-contract.md). Mobile rules:
+The frozen HTTP contract is [`docs/architecture/backend/company-projects-contract.md`](../docs/architecture/backend/company-projects-contract.md). Mobile rules:
 
 - **Company mode is a dedicated route.** Creating a project calls `POST /api/Projects` first and then `PUT /api/Projects/{id}/company` through `putCompanyMode` / `useSetCompanyMode` only when the customer chose Company. The same switch is reached later from the project card's settings entry (`ProjectSettingsScreen`); generic create/patch never carries `isCompany`. A backend refusal (unpaid invoices still exist) is shown verbatim in `ErrorBanner` and the switch reverts. Viewers see the switch disabled and no settings entry.
 - **Awaiting payment is not income.** `CompanyInvoicesScreen` lists every invoice all-time, split into awaiting payment (including old and overdue invoices) and paid history. `CompanySummaryCard` on Overview shows outstanding/overdue totals and counts plus average payment days; it is rendered only for `project.isCompany` and is never folded into balance, earned-income totals or charts.

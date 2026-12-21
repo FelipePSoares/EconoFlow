@@ -32,7 +32,7 @@ reload check.
 
 ## Releasing the platform
 
-1. Set the new stable `MAJOR.MINOR.PATCH` version in [`VERSION`](../VERSION). It
+1. Set the new stable `MAJOR.MINOR.PATCH` version in [`VERSION`](../../VERSION). It
    must be higher than the version on `master`.
 2. Run:
 
@@ -43,7 +43,7 @@ reload check.
    This regenerates `easyfinance.client/src/assets/version.json`. Do not edit that
    file by hand.
 3. Move the relevant notes from `## [Unreleased]` into a new
-   `## [X.Y.Z] - YYYY-MM-DD` section in [`CHANGELOG.md`](../CHANGELOG.md), and
+   `## [X.Y.Z] - YYYY-MM-DD` section in [`CHANGELOG.md`](../../CHANGELOG.md), and
    leave an empty `## [Unreleased]` section above it. The new section needs at
    least one recognised category (`Added`, `Changed`, `Deprecated`, `Removed`,
    `Fixed`, `Security`) and one entry.
@@ -60,14 +60,14 @@ but cannot roll production back.
 ## Releasing the app
 
 1. Increase `expo.version` in
-   [`econoflow-mobile/app.json`](../econoflow-mobile/app.json).
+   [`econoflow-mobile/app.json`](../../econoflow-mobile/app.json).
 2. Increase `expo.android.versionCode` to a higher positive integer. The checks
    reject a version increase whose `versionCode` does not increase, because an APK
    with the same or lower version code cannot update the previous install. The
    checks also reject lowering a `versionCode` without changing the app version,
    so the sequence cannot be reset by a later bump.
 3. Add the matching `## [X.Y.Z] - YYYY-MM-DD` section to
-   [`econoflow-mobile/CHANGELOG.md`](../econoflow-mobile/CHANGELOG.md) and keep an
+   [`econoflow-mobile/CHANGELOG.md`](../../econoflow-mobile/CHANGELOG.md) and keep an
    `## [Unreleased]` section.
 4. Merge. The pipeline builds `econoflow-mobile-X.Y.Z-<versionCode>.apk`, creates
    the GitHub tag/release `app-vX.Y.Z`, and attaches the APK to that release. It

@@ -1,6 +1,6 @@
 # Contributing to EconoFlow
 
-Thank you for taking the time to contribute! This guide covers everything you need to get the project running locally and submit quality pull requests.
+Thank you for taking the time to contribute! This guide covers everything you need to get the project running locally and submit quality pull requests. For product rules, architecture and the full documentation map, start at [docs/README.md](../docs/README.md).
 
 ---
 

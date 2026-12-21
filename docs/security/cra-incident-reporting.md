@@ -280,7 +280,7 @@ Was this reported by a third party: <yes (researcher, credited | anonymous) | no
 
 ## 8. Related documents
 
-- [`SECURITY.md`](../SECURITY.md) — the public coordinated vulnerability disclosure policy.
-- [`docs/cra-compliance-assessment.md`](cra-compliance-assessment.md) — readiness against the
+- [`SECURITY.md`](../../SECURITY.md) — the public coordinated vulnerability disclosure policy.
+- [`docs/security/cra-compliance-assessment.md`](./cra-compliance-assessment.md) — readiness against the
   Regulation.
-- [`docs/security-exceptions.md`](security-exceptions.md) — accepted dependency advisories.
+- [`docs/security/security-exceptions.md`](./security-exceptions.md) — accepted dependency advisories.

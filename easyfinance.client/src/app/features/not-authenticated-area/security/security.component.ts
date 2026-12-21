@@ -23,7 +23,7 @@ export class SecurityComponent {
   /** Vulnerability reporting address, as published in /.well-known/security.txt. */
   readonly reportingAddress = SECURITY_REPORTING_ADDRESS;
 
-  /** Date this page and `docs/security-user-guide.md` were last revised. */
+  /** Date this page and `docs/security/security-user-guide.md` were last revised. */
   readonly lastUpdated = SECURITY_PAGE_LAST_UPDATED;
 
   readonly supportPeriod = this.securityService.getSupportPeriod();

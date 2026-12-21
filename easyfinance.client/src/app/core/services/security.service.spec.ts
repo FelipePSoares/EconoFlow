@@ -53,7 +53,7 @@ describe('SecurityService', () => {
   });
 
   it('should publish a revision date that is a real ISO day', () => {
-    // The page and docs/security-user-guide.md print this date; pinning its shape
+    // The page and docs/security/security-user-guide.md print this date; pinning its shape
     // keeps a typo or a placeholder such as "TBD" out of published copy.
     expect(SECURITY_PAGE_LAST_UPDATED).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(Number.isNaN(Date.parse(SECURITY_PAGE_LAST_UPDATED))).toBeFalse();

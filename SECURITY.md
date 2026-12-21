@@ -50,7 +50,7 @@ available in the product.
 
 The same page publishes the user-facing instructions for the secure installation, configuration
 and use of the product that Annex II of the Regulation requires; the long form lives in
-[`docs/security-user-guide.md`](docs/security-user-guide.md).
+[`docs/security/security-user-guide.md`](docs/security/security-user-guide.md).
 
 ## Reporting a vulnerability
 
@@ -115,14 +115,14 @@ required by Annex I, Part II, point 2 of that Regulation.
 
 The related artefacts are:
 
-- [`docs/security-user-guide.md`](docs/security-user-guide.md) — the user information and
+- [`docs/security/security-user-guide.md`](docs/security/security-user-guide.md) — the user information and
   instructions for the secure installation, configuration and use of the product required by
   Annex II, published for users at [`econoflow.pt/security`](https://econoflow.pt/security).
-- [`docs/cra-incident-reporting.md`](docs/cra-incident-reporting.md) — the internal runbook
+- [`docs/security/cra-incident-reporting.md`](docs/security/cra-incident-reporting.md) — the internal runbook
   for the Article 14 reporting obligations.
-- [`docs/cra-compliance-assessment.md`](docs/cra-compliance-assessment.md) — the current
+- [`docs/security/cra-compliance-assessment.md`](docs/security/cra-compliance-assessment.md) — the current
   readiness assessment against the Regulation.
-- [`docs/security-exceptions.md`](docs/security-exceptions.md) — the register of dependency
+- [`docs/security/security-exceptions.md`](docs/security/security-exceptions.md) — the register of dependency
   advisories we have deliberately accepted and why.
 - [`.github/dependabot.yml`](.github/dependabot.yml) and
   [`scripts/audit-gate.mjs`](scripts/audit-gate.mjs) — the automated dependency-update and
