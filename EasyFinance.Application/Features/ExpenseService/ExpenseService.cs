@@ -165,37 +165,68 @@ namespace EasyFinance.Application.Features.ExpenseService
             if (existingExpense == null)
                 return AppResponse<ExpenseResponseDTO>.Error(code: nameof(expenseId), description: string.Format(ValidationMessages.PropertyCantBeNullOrEmpty, nameof(expenseId)));
 
+            var deletedDirectRefunds = await unitOfWork.RefundRepository
+                .Trackable()
+                .IgnoreQueryFilters()
+                .Where(r => r.ExpenseId == expenseId && r.ExpenseItemId == null && r.IsDeleted)
+                .ToListAsync();
+
+            foreach (var refund in deletedDirectRefunds)
+                existingExpense.AddRefund(refund);
+
             var oldNetAmount = existingExpense.NetAmount;
+            var hadActiveItems = existingExpense.HasActiveItems;
+            var oldAmount = existingExpense.Amount;
+            var oldDate = existingExpense.Date;
+            var oldName = existingExpense.Name;
+            var wasDeductible = existingExpense.IsDeductible;
+            var creator = existingExpense.CreatedBy != null && existingExpense.CreatedBy.Id == user.Id
+                ? existingExpense.CreatedBy
+                : user;
 
             var dto = existingExpense.ToRequestDTO();
 
-            if (dto.Items.Count == 0 && dto.Amount > 0 && expenseDto.Operations.Any(o => o.OperationType == OperationType.Add && o.path.Contains("items")))
-            {
-                dto.Items.Add(new ExpenseItemRequestDTO()
-                {
-                    Date = dto.Date,
-                    Amount = dto.Amount
-                });
-            }
-
             expenseDto.ApplyTo(dto);
+
+            ExpenseItemRequestDTO generatedItemDto = null;
+            if (!hadActiveItems && dto.Items?.Count > 0 && oldAmount > 0)
+            {
+                generatedItemDto = new ExpenseItemRequestDTO
+                {
+                    Name = oldName,
+                    Date = oldDate,
+                    Amount = oldAmount,
+                    IsDeductible = wasDeductible
+                };
+                dto.Items = new List<ExpenseItemRequestDTO> { generatedItemDto }.Concat(dto.Items).ToList();
+            }
 
             dto.FromDTO(existingExpense);
 
-            if (existingExpense.RefundedAmount > existingExpense.Amount)
+            var generatedItem = generatedItemDto == null ? null : existingExpense.Items.First();
+
+            if (!existingExpense.HasActiveItems && existingExpense.RefundedAmount > existingExpense.Amount)
                 return AppResponse<ExpenseResponseDTO>.Error(code: nameof(Expense.Amount), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
 
-            if (existingExpense.Refunds.Any(r => !r.IsDeleted && r.Date < existingExpense.Date))
+            if (!existingExpense.HasActiveItems && existingExpense.Refunds.Any(r => !r.IsDeleted && r.ExpenseItemId == null && r.Date < existingExpense.Date))
                 return AppResponse<ExpenseResponseDTO>.Error(code: nameof(Expense.Date), description: ValidationMessages.RefundDateBeforeExpenseDate);
 
             foreach (var expenseItem in existingExpense.Items.Where(item => item.Id == default))
             {
-                expenseItem.SetCreatedBy(user);
+                expenseItem.SetCreatedBy(creator);
             }
 
             var savedExpense = unitOfWork.ExpenseRepository.InsertOrUpdate(existingExpense);
             if (savedExpense.Failed)
                 return AppResponse<ExpenseResponseDTO>.Error(savedExpense.Messages);
+
+            if (generatedItem != null)
+            {
+                existingExpense.ReattachDirectRefundsToItem(generatedItem);
+                var validation = existingExpense.Validate;
+                if (validation.Failed)
+                    return AppResponse<ExpenseResponseDTO>.Error(validation.Messages);
+            }
 
             await unitOfWork.CommitAsync();
             await CheckBudgetAlertsAsync(projectId, existingExpense, oldNetAmount);

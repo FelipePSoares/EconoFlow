@@ -86,6 +86,7 @@ export interface Refund {
   name: string;
   date: string;
   amount: number;
+  expenseItemId?: string | null;
 }
 
 export interface ExpenseItem {
@@ -95,6 +96,9 @@ export interface ExpenseItem {
   amount: number;
   isDeductible: boolean;
   attachments: ExpenseAttachment[];
+  refunds?: Refund[];
+  refundedAmount?: number;
+  netAmount?: number;
 }
 
 export type AttachmentType = 'General' | 'DeductibleProof';
@@ -188,6 +192,7 @@ export interface CreateRefundRequest {
   name: string;
   date: string;
   amount: number;
+  expenseItemId?: string | null;
 }
 
 export interface CreateIncomeRequest {

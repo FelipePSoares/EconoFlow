@@ -326,22 +326,22 @@ namespace EasyFinance.Application.Tests
         }
 
         [Fact]
-        public async Task DeleteAsync_WhenDeletionWouldDropExpenseBelowRefunded_ShouldFailAndPersistNothing()
+        public async Task DeleteAsync_ItemWithRefunds_ShouldDeleteItsRefundsWithIt()
         {
             using var scope = this.serviceProvider.CreateScope();
             var itemService = scope.ServiceProvider.GetRequiredService<IExpenseItemService>();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-            var seeded = await this.SeedItemisedExpenseAsync([30m, 70m], refundAmount: 80m);
+            var seeded = await this.SeedItemisedExpenseAsync([80m, 20m], refundAmount: 80m);
 
             var response = await itemService.DeleteAsync(seeded.ItemIds[0]);
 
-            response.Failed.Should().BeTrue();
-            response.Messages.Should().Contain(m => m.Description == ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            response.Succeeded.Should().BeTrue();
             var item = await unitOfWork.ExpenseItemRepository.NoTrackable().IgnoreQueryFilters().SingleAsync(i => i.Id == seeded.ItemIds[0]);
-            item.IsDeleted.Should().BeFalse();
+            item.IsDeleted.Should().BeTrue();
             var expense = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).Include(e => e.Refunds).SingleAsync(e => e.Id == seeded.ExpenseId);
-            expense.Amount.Should().Be(100m);
-            expense.RefundedAmount.Should().Be(80m);
+            expense.Amount.Should().Be(20m);
+            expense.RefundedAmount.Should().Be(0m);
+            expense.NetAmount.Should().Be(20m);
         }
 
         [Fact]
@@ -363,25 +363,27 @@ namespace EasyFinance.Application.Tests
         }
 
         [Fact]
-        public async Task MoveAsync_WhenMovingItemOutWouldDropSourceBelowRefunded_ShouldFailAndPersistNothing()
+        public async Task MoveAsync_MovingARefundedItem_ShouldMoveItsRefundsToTheTarget()
         {
             using var scope = this.serviceProvider.CreateScope();
             var itemService = scope.ServiceProvider.GetRequiredService<IExpenseItemService>();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-            var seeded = await this.SeedItemisedExpenseAsync([60m, 40m], refundAmount: 80m);
+            var seeded = await this.SeedItemisedExpenseAsync([60m, 40m], refundAmount: 50m);
             var targetExpenseId = await this.SeedEmptyExpenseAsync(scope.ServiceProvider, seeded.CategoryId, seeded.ExpenseDate);
 
             var response = await itemService.MoveAsync(
-                seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId, seeded.ItemIds[1],
+                seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId, seeded.ItemIds[0],
                 seeded.CategoryId, targetExpenseId);
 
-            response.Failed.Should().BeTrue();
-            response.Messages.Should().Contain(m => m.Description == ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            response.Succeeded.Should().BeTrue();
             var source = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).Include(e => e.Refunds).SingleAsync(e => e.Id == seeded.ExpenseId);
-            source.Items.Should().Contain(i => i.Id == seeded.ItemIds[1]);
-            source.RefundedAmount.Should().Be(80m);
+            source.Items.Should().NotContain(i => i.Id == seeded.ItemIds[0]);
+            source.RefundedAmount.Should().Be(0m);
+            source.NetAmount.Should().Be(40m);
             var target = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).SingleAsync(e => e.Id == targetExpenseId);
-            target.Items.Should().BeEmpty();
+            target.Items.Should().ContainSingle(i => i.Id == seeded.ItemIds[0]);
+            target.RefundedAmount.Should().Be(50m);
+            target.NetAmount.Should().Be(10m);
         }
 
         [Fact]
@@ -422,8 +424,13 @@ namespace EasyFinance.Application.Tests
                 new ExpenseItemBuilder().AddName("Existing").AddDate(seeded.ExpenseDate).AddCreatedBy(this.user1).AddAmount(60m).Build()
             });
             await unitOfWork.CommitAsync();
+            var targetItemId = await unitOfWork.ExpenseRepository.NoTrackable()
+                .Where(e => e.Id == targetExpenseId)
+                .SelectMany(e => e.Items)
+                .Select(e => e.Id)
+                .SingleAsync();
             (await refundService.CreateAsync(this.user1, seeded.ProjectId, seeded.CategoryId, targetExpenseId,
-                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 30m })).Succeeded.Should().BeTrue();
+                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 30m, ExpenseItemId = targetItemId })).Succeeded.Should().BeTrue();
             notificationServiceMock.Invocations.Clear();
 
             var response = await itemService.MoveAsync(
@@ -435,7 +442,7 @@ namespace EasyFinance.Application.Tests
         }
 
         [Fact]
-        public async Task MoveAsync_WhenTargetIsRefundedAndAddingItemWouldDropTargetBelowRefunded_ShouldFailAndPersistNothing()
+        public async Task MoveAsync_IntoADirectExpenseWithRefunds_ShouldAttachThoseRefundsToItsGeneratedItem()
         {
             using var scope = this.serviceProvider.CreateScope();
             var itemService = scope.ServiceProvider.GetRequiredService<IExpenseItemService>();
@@ -450,19 +457,21 @@ namespace EasyFinance.Application.Tests
                 seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId, seeded.ItemIds[0],
                 seeded.CategoryId, targetExpenseId);
 
-            response.Failed.Should().BeTrue();
-            response.Messages.Should().Contain(m => m.Description == ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            response.Succeeded.Should().BeTrue();
             var source = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).Include(e => e.Refunds).SingleAsync(e => e.Id == seeded.ExpenseId);
-            source.Items.Should().Contain(i => i.Id == seeded.ItemIds[0]);
-            source.Amount.Should().Be(100m);
+            source.Items.Should().NotContain(i => i.Id == seeded.ItemIds[0]);
+            source.Amount.Should().Be(80m);
             var target = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).Include(e => e.Refunds).SingleAsync(e => e.Id == targetExpenseId);
-            target.Items.Should().BeEmpty();
-            target.Amount.Should().Be(100m);
+            var generatedItem = target.Items.Single(i => i.Amount == 100m);
+            generatedItem.Name.Should().Be("Target Expense");
+            generatedItem.Refunds.Should().ContainSingle(r => r.Amount == 30m);
+            target.Amount.Should().Be(120m);
             target.RefundedAmount.Should().Be(30m);
+            target.NetAmount.Should().Be(90m);
         }
 
         [Fact]
-        public async Task RestoreAsync_WhenRestoringItemWouldDropExpenseBelowRefunded_ShouldFailAndPersistNothing()
+        public async Task RestoreAsync_AfterDirectRefundsWereAdded_ShouldAttachThemToTheGeneratedItem()
         {
             using var scope = this.serviceProvider.CreateScope();
             var itemService = scope.ServiceProvider.GetRequiredService<IExpenseItemService>();
@@ -476,14 +485,14 @@ namespace EasyFinance.Application.Tests
 
             var response = await itemService.RestoreAsync(seeded.ItemIds[1]);
 
-            response.Failed.Should().BeTrue();
-            response.Messages.Should().Contain(m => m.Description == ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            response.Succeeded.Should().BeTrue();
             var item = await unitOfWork.ExpenseItemRepository.NoTrackable().IgnoreQueryFilters().SingleAsync(i => i.Id == seeded.ItemIds[1]);
-            item.IsDeleted.Should().BeTrue();
+            item.IsDeleted.Should().BeFalse();
             var expense = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).Include(e => e.Refunds).SingleAsync(e => e.Id == seeded.ExpenseId);
-            expense.Amount.Should().Be(100m);
+            expense.Amount.Should().Be(140m);
             expense.RefundedAmount.Should().Be(100m);
-            expense.NetAmount.Should().Be(0m);
+            expense.NetAmount.Should().Be(40m);
+            expense.Refunds.Should().ContainSingle(r => r.Amount == 100m && r.ExpenseItemId != null);
         }
 
         [Fact]
@@ -502,7 +511,7 @@ namespace EasyFinance.Application.Tests
             var expense = await unitOfWork.ExpenseRepository.NoTrackable().Include(e => e.Items).Include(e => e.Refunds).SingleAsync(e => e.Id == seeded.ExpenseId);
             expense.Items.Should().BeEmpty();
             expense.Amount.Should().Be(100m);
-            expense.RefundedAmount.Should().Be(30m);
+            expense.RefundedAmount.Should().Be(0m);
         }
 
         private async Task<(Guid ProjectId, Guid CategoryId, Guid ExpenseId, DateOnly ExpenseDate, Guid[] ItemIds)> SeedItemisedExpenseAsync(decimal[] itemAmounts, decimal refundAmount, decimal storedAmount = 0m)
@@ -532,7 +541,13 @@ namespace EasyFinance.Application.Tests
             if (refundAmount > 0)
             {
                 var refundResponse = await refundService.CreateAsync(this.user1, project.Id, category.Id, expense.Id,
-                    new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = refundAmount });
+                    new RefundRequestDTO
+                    {
+                        Name = "Refund",
+                        Date = SystemClock.TodayDate,
+                        Amount = refundAmount,
+                        ExpenseItemId = items[0].Id
+                    });
                 refundResponse.Succeeded.Should().BeTrue();
             }
 

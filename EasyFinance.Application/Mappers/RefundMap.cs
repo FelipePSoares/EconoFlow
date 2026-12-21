@@ -21,6 +21,7 @@ namespace EasyFinance.Application.Mappers
                 Name = refund.Name,
                 Date = refund.Date,
                 Amount = refund.Amount,
+                ExpenseItemId = refund.ExpenseItemId,
             };
         }
 
@@ -33,10 +34,11 @@ namespace EasyFinance.Application.Mappers
                 Name = refund.Name,
                 Date = refund.Date,
                 Amount = refund.Amount,
+                ExpenseItemId = refund.ExpenseItemId,
             };
         }
 
-        public static Refund FromDTO(this RefundRequestDTO refundDTO, Guid expenseId)
+        public static Refund FromDTO(this RefundRequestDTO refundDTO, Guid expenseId, Guid? expenseItemId = null)
         {
             ArgumentNullException.ThrowIfNull(refundDTO);
 
@@ -44,7 +46,8 @@ namespace EasyFinance.Application.Mappers
                 name: refundDTO.Name,
                 date: refundDTO.Date,
                 amount: refundDTO.Amount,
-                expenseId: expenseId);
+                expenseId: expenseId,
+                expenseItemId: expenseItemId);
         }
 
         public static Refund FromDTO(this RefundRequestDTO refundDTO, Refund refund)

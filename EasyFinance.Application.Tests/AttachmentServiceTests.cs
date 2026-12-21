@@ -14,6 +14,7 @@ using EasyFinance.Domain.Shared;
 using EasyFinance.Infrastructure;
 using FluentAssertions;
 using Microsoft.AspNetCore.JsonPatch;
+using Microsoft.AspNetCore.JsonPatch.Operations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,6 +26,62 @@ namespace EasyFinance.Application.Tests
         public AttachmentServiceTests()
         {
             PrepareInMemoryDatabase();
+        }
+
+        [Fact]
+        public async Task UpdateExpense_FirstItemWithTemporaryAttachment_ShouldAttachItToThatItem()
+        {
+            using var scope = this.serviceProvider.CreateScope();
+            var scopedServices = scope.ServiceProvider;
+            var expenseService = scopedServices.GetRequiredService<IExpenseService>();
+            var attachmentService = scopedServices.GetRequiredService<IAttachmentService>();
+            var unitOfWork = scopedServices.GetRequiredService<IUnitOfWork>();
+            var date = DateOnly.FromDateTime(DateTime.UtcNow.Date);
+            var categoryId = this.project1.Categories.First().Id;
+            var created = await expenseService.CreateAsync(this.user1, this.project1.Id, categoryId,
+                new ExpenseRequestDTO { Name = "Proof expense", Date = date, Amount = 100m, Budget = 0 });
+            created.Succeeded.Should().BeTrue();
+
+            var payload = AttachmentTestFiles.Pdf;
+            await using var uploadStream = new MemoryStream(payload);
+            var temporaryUpload = await attachmentService.UploadTemporaryAttachmentAsync(
+                user: this.user1,
+                projectId: this.project1.Id,
+                content: uploadStream,
+                fileName: "item-proof.pdf",
+                contentType: "application/pdf",
+                size: payload.LongLength,
+                attachmentType: AttachmentType.General);
+            temporaryUpload.Succeeded.Should().BeTrue();
+
+            var patch = new JsonPatchDocument<ExpenseRequestDTO>();
+            patch.Operations.Add(new Operation<ExpenseRequestDTO>(
+                "add",
+                "/items/-",
+                null,
+                new ExpenseItemRequestDTO
+                {
+                    Name = "New item with proof",
+                    Amount = 20m,
+                    Date = date,
+                    TemporaryAttachmentIds = [temporaryUpload.Data.Id]
+                }));
+
+            var updated = await expenseService.UpdateAsync(
+                this.user1,
+                this.project1.Id,
+                categoryId,
+                created.Data.Id,
+                patch);
+
+            updated.Succeeded.Should().BeTrue();
+            var addedItem = updated.Data.Items.Single(i => i.Name == "New item with proof");
+            var generatedItem = updated.Data.Items.Single(i => i.Amount == 100m);
+            var attachment = await unitOfWork.AttachmentRepository.NoTrackable()
+                .SingleAsync(a => a.Id == temporaryUpload.Data.Id);
+            attachment.ExpenseItemId.Should().Be(addedItem.Id);
+            attachment.ExpenseItemId.Should().NotBe(generatedItem.Id);
+            attachment.IsTemporary.Should().BeFalse();
         }
 
         [Fact]

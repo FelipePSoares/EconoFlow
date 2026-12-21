@@ -205,6 +205,34 @@ describe('RefundFormScreen — fields and remaining refundable hint', () => {
 });
 
 describe('RefundFormScreen — submission', () => {
+  it('sends the item target and limits the refund to that item', async () => {
+    mockCreateRefundMutate.mockImplementation((_data, opts?: { onSuccess?: () => void }) => {
+      opts?.onSuccess?.();
+    });
+    await renderScreen({
+      expenseItemId: 'item-1',
+      expenseItemName: 'Coffee',
+      expenseAmount: 20,
+      refundedAmount: 5,
+      expenseDate: '2024-01-15',
+    });
+
+    expect(screen.getByTestId('refund-target-hint')).toHaveTextContent(/Coffee/);
+    expect(screen.getByTestId('refund-remaining-hint')).toHaveTextContent(/15/);
+
+    await fillValidFields('Returned coffee', '16');
+    await submit();
+    expect(screen.getByText('ValidationRefundExceedsRemaining')).toBeTruthy();
+    expect(mockCreateRefundMutate).not.toHaveBeenCalled();
+
+    await fillValidFields('Returned coffee', '10');
+    await submit();
+    expect(mockCreateRefundMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 10, expenseItemId: 'item-1' }),
+      expect.any(Object)
+    );
+  });
+
   it('creates a valid refund and navigates back on success', async () => {
     mockCreateRefundMutate.mockImplementation(
       (_data: unknown, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.(),

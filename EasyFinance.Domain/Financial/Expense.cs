@@ -14,7 +14,10 @@ namespace EasyFinance.Domain.Financial
 
         public bool IsDeleted { get; private set; }
         public ICollection<Refund> Refunds { get; private set; } = [];
-        public decimal RefundedAmount => Refunds.Where(r => !r.IsDeleted).Sum(r => r.Amount);
+        public bool HasActiveItems => Items.Any(i => !i.IsDeleted);
+        public decimal RefundedAmount => HasActiveItems
+            ? Items.Where(i => !i.IsDeleted).Sum(i => i.RefundedAmount)
+            : Refunds.Where(r => !r.IsDeleted && r.ExpenseItemId == null).Sum(r => r.Amount);
         public decimal NetAmount => Amount - RefundedAmount;
 
         public void SetDeleted() => IsDeleted = true;
@@ -75,7 +78,23 @@ namespace EasyFinance.Domain.Financial
         public void AddRefund(Refund refund)
         {
             ArgumentNullException.ThrowIfNull(refund);
-            Refunds.Add(refund);
+
+            if (!Refunds.Contains(refund))
+                Refunds.Add(refund);
+
+            if (refund.ExpenseItemId is Guid expenseItemId)
+                Items.FirstOrDefault(i => i.Id == expenseItemId)?.AddRefund(refund);
+        }
+
+        public void ReattachDirectRefundsToItem(ExpenseItem item)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+
+            foreach (var refund in Refunds.Where(r => r.ExpenseItemId == null))
+            {
+                refund.SetExpenseItemId(item.Id);
+                item.AddRefund(refund);
+            }
         }
 
         public decimal GetAmountAfterAddingItem(ExpenseItem item)

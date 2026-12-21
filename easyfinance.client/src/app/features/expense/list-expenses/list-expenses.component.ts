@@ -94,7 +94,8 @@ export class ListExpensesComponent implements OnInit {
   editingSubExpense: { parentId: string, subExpenseId: string } | null = null;
   movingSubExpense: { parentId: string, subExpenseId: string } | null = null;
   private creatingRefundParentId: string | null = null;
-  private editingRefund: { expenseId: string, refundId: string } | null = null;
+  private creatingRefundItemId: string | null = null;
+  private editingRefund: { expenseId: string, refundId: string, expenseItemId: string | null } | null = null;
 
   @Input({ required: true })
   projectId!: string;
@@ -207,7 +208,14 @@ export class ListExpensesComponent implements OnInit {
     const currentExpenses = this.expenses.getValue().map(e => {
       if (e.id !== expense.id) return e;
       const updated = Object.assign(new ExpenseDto(), e);
+      const removedRefundIds = new Set((subExpense.refunds ?? []).map(refund => refund.id));
       updated.items = e.items.filter(i => i.id !== subExpense.id);
+      if (updated.items.length > 0) {
+        updated.amount = updated.items.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      }
+      updated.refunds = (e.refunds ?? []).filter(refund => !removedRefundIds.has(refund.id));
+      updated.refundedAmount = updated.refunds.reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
+      updated.netAmount = updated.amount - updated.refundedAmount;
       return updated;
     });
     this.expenses.next(currentExpenses);
@@ -370,7 +378,7 @@ export class ListExpensesComponent implements OnInit {
     return this.currencyFormatPipe.transform(value) ?? '';
   }
 
-  startCreateRefund(expense: ExpenseDto): void {
+  startCreateRefund(expense: ExpenseDto, expenseItem: ExpenseItemDto | null = null): void {
     if (!this.canManageRefunds()) {
       return;
     }
@@ -379,10 +387,11 @@ export class ListExpensesComponent implements OnInit {
     this.cancelExpenseForm();
     this.editingRefund = null;
     this.creatingRefundParentId = expense.id;
+    this.creatingRefundItemId = expenseItem?.id ?? null;
     this.expandedExpenses.add(expense.id);
   }
 
-  startEditRefund(expense: ExpenseDto, refund: RefundDto): void {
+  startEditRefund(expense: ExpenseDto, refund: RefundDto, expenseItem: ExpenseItemDto | null = null): void {
     if (!this.canManageRefunds()) {
       return;
     }
@@ -390,12 +399,14 @@ export class ListExpensesComponent implements OnInit {
     this.cancelSubExpenseForm();
     this.cancelExpenseForm();
     this.creatingRefundParentId = null;
-    this.editingRefund = { expenseId: expense.id, refundId: refund.id };
+    this.creatingRefundItemId = null;
+    this.editingRefund = { expenseId: expense.id, refundId: refund.id, expenseItemId: expenseItem?.id ?? null };
     this.expandedExpenses.add(expense.id);
   }
 
   cancelRefundForm(): void {
     this.creatingRefundParentId = null;
+    this.creatingRefundItemId = null;
     this.editingRefund = null;
   }
 
@@ -404,12 +415,19 @@ export class ListExpensesComponent implements OnInit {
     this.fillData(this.currentDateService.currentDate);
   }
 
-  isCreatingRefund(expense: ExpenseDto): boolean {
-    return this.creatingRefundParentId === expense.id;
+  isCreatingRefund(expense: ExpenseDto, expenseItem: ExpenseItemDto | null = null): boolean {
+    return this.creatingRefundParentId === expense.id
+      && this.creatingRefundItemId === (expenseItem?.id ?? null);
   }
 
-  isEditingRefund(expense: ExpenseDto, refund: RefundDto): boolean {
-    return this.editingRefund?.expenseId === expense.id && this.editingRefund?.refundId === refund.id;
+  isEditingRefund(expense: ExpenseDto, refund: RefundDto, expenseItem: ExpenseItemDto | null = null): boolean {
+    return this.editingRefund?.expenseId === expense.id
+      && this.editingRefund?.refundId === refund.id
+      && this.editingRefund?.expenseItemId === (expenseItem?.id ?? null);
+  }
+
+  hasItemRefunds(expenseItem: ExpenseItemDto): boolean {
+    return (expenseItem.refunds?.length ?? 0) > 0 || (expenseItem.refundedAmount ?? 0) > 0;
   }
 
   swipeDeleteRefund(expense: ExpenseDto, refund: RefundDto): void {
@@ -419,6 +437,16 @@ export class ListExpensesComponent implements OnInit {
       updated.refunds = (e.refunds ?? []).filter(r => r.id !== refund.id);
       updated.refundedAmount = updated.refunds.reduce((sum, current) => sum + Number(current.amount || 0), 0);
       updated.netAmount = updated.amount - updated.refundedAmount;
+      if (refund.expenseItemId) {
+        updated.items = (updated.items ?? []).map(item => {
+          if (item.id !== refund.expenseItemId) return item;
+          const updatedItem = Object.assign(new ExpenseItemDto(), item);
+          updatedItem.refunds = (item.refunds ?? []).filter(r => r.id !== refund.id);
+          updatedItem.refundedAmount = updatedItem.refunds.reduce((sum, current) => sum + Number(current.amount || 0), 0);
+          updatedItem.netAmount = updatedItem.amount - updatedItem.refundedAmount;
+          return updatedItem;
+        });
+      }
       return updated;
     });
     this.expenses.next(currentExpenses);

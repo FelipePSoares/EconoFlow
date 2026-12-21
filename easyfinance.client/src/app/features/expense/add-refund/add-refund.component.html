@@ -1,6 +1,12 @@
 <div class="container text-center" data-testid="refund-form">
   <div class="row justify-content-md-center">
     <form [formGroup]="refundForm" (ngSubmit)="save()">
+      @if (expenseItem) {
+        <p class="text-muted mb-1" data-testid="refund-target-hint">
+          {{ 'RefundTargetItem' | translate }}:
+          <strong>{{ expenseItem.name }}</strong>
+        </p>
+      }
       <p class="text-muted mb-2" data-testid="refund-remaining-hint">
         {{ 'RefundRemainingAmount' | translate }}:
         <strong class="privacy-sensitive-value">{{ getRemainingRefundable() | currencyFormat: true }}</strong>

@@ -24,7 +24,7 @@
 | CategoryListScreen     | Category list with budget vs. actual progress bars               |
 | ExpenseListScreen      | Expense list within a category                                   |
 | ExpenseFormScreen      | Create / edit expense                                            |
-| RefundFormScreen       | Create / edit a refund for an expense                            |
+| RefundFormScreen       | Create / edit a direct refund or a refund for an expense item    |
 | IncomeListScreen       | Income list for the active month                                 |
 | IncomeFormScreen       | Create / edit income                                             |
 | MonthlyOverviewScreen  | Summary: total income, total expenses, balance                   |

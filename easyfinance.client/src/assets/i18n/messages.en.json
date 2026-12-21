@@ -493,6 +493,7 @@
   "FieldRefundName": "Refund Name",
   "PlaceholderRefundName": "E.g., Returned item, Warranty refund",
   "RefundRemainingAmount": "Remaining refundable",
+  "RefundTargetItem": "Refund for item",
   "RefundedSummary": "Refunded {{refunded}} · Net {{net}}",
   "ExpenseRefundedAmount": "Refunded amount",
   "RefundExceedsRemainingAmount": "The refund amount cannot exceed the remaining refundable amount.",

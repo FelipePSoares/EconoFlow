@@ -1,4 +1,5 @@
 import { Attachment } from "./attachment";
+import { Refund } from "./refund";
 
 export class ExpenseItem {
   id!: string;
@@ -9,4 +10,7 @@ export class ExpenseItem {
   attachments!: Attachment[];
   temporaryAttachmentIds!: string[];
   items!: ExpenseItem[];
+  refunds?: Refund[];
+  refundedAmount?: number;
+  netAmount?: number;
 }

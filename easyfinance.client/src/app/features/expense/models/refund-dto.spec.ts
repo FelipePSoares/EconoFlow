@@ -8,7 +8,8 @@ describe('RefundDto', () => {
       id: 'refund-1',
       name: 'Returned item',
       date: '2026-03-05' as unknown as Date,
-      amount: 12.5
+      amount: 12.5,
+      expenseItemId: 'item-1'
     };
 
     const dto = RefundDto.fromRefund(refund);
@@ -17,6 +18,7 @@ describe('RefundDto', () => {
     expect(dto.name).toBe('Returned item');
     expect(dto.date).toEqual(new Date(2026, 2, 5));
     expect(dto.amount).toBe(12.5);
+    expect(dto.expenseItemId).toBe('item-1');
   });
 
   it('maps a list of refunds', () => {

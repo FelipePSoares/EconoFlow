@@ -587,6 +587,7 @@
   "LabelNoRefunds": "No refunds yet",
   "LabelRefunded": "Refunded",
   "LabelRefundRemaining": "Remaining refundable: {{amount}}",
+  "LabelRefundForItem": "Refund for item: {{item}}",
   "ValidationRefundAmountPositive": "Enter an amount greater than zero.",
   "ValidationRefundExceedsRemaining": "Amount cannot exceed the remaining refundable amount.",
   "ValidationRefundNameMaxLength": "Name must be 150 characters or fewer.",

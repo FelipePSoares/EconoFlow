@@ -802,4 +802,48 @@ describe('ExpenseListScreen — refunds', () => {
       ),
     );
   });
+
+  it('shows refund actions on a refunded item instead of the expense', async () => {
+    const itemRefund = { ...MOCK_REFUND, id: 'item-ref', expenseItemId: 'item-1' };
+    const item: ExpenseItem = {
+      ...MOCK_ITEM,
+      amount: 20,
+      date: '2024-01-10',
+      refunds: [itemRefund],
+      refundedAmount: 5,
+      netAmount: 15,
+    };
+    setExpenses([{
+      ...MOCK_EXPENSE,
+      amount: 20,
+      refunds: [itemRefund],
+      refundedAmount: 5,
+      netAmount: 15,
+      items: [item],
+    }]);
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+
+    expect(screen.getByTestId('refund-row-item-ref')).toBeTruthy();
+    expect(screen.queryByTestId('refund-add-exp-1')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('item-refund-add-item-1'));
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('RefundForm', {
+      categoryId: 'cat-1',
+      month: '2024-01',
+      expenseId: 'exp-1',
+      expenseItemId: 'item-1',
+      expenseItemName: 'Coffee',
+      expenseAmount: 20,
+      refundedAmount: 5,
+      expenseDate: '2024-01-15',
+    });
+  });
 });

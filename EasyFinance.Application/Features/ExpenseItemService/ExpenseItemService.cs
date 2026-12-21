@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using EasyFinance.Application.DTOs.Account;
 using EasyFinance.Application.Features.NotificationService;
 using EasyFinance.Domain.AccessControl;
 using EasyFinance.Domain.Account;
+using EasyFinance.Domain.Financial;
 using EasyFinance.Infrastructure;
 using FpsSoftware.Chassis;
 using Microsoft.EntityFrameworkCore;
@@ -63,9 +65,17 @@ namespace EasyFinance.Application.Features.ExpenseItemService
                 .Include(p => p.Categories.Where(c => c.Id == sourceCategoryId || c.Id == targetCategoryId))
                     .ThenInclude(c => c.Expenses.Where(e => e.Id == sourceExpenseId || e.Id == targetExpenseId))
                         .ThenInclude(e => e.Items.Where(item => !item.IsDeleted))
+                            .ThenInclude(item => item.Refunds)
+                .Include(p => p.Categories.Where(c => c.Id == sourceCategoryId || c.Id == targetCategoryId))
+                    .ThenInclude(c => c.Expenses.Where(e => e.Id == sourceExpenseId || e.Id == targetExpenseId))
+                        .ThenInclude(e => e.Items.Where(item => !item.IsDeleted))
+                            .ThenInclude(item => item.CreatedBy)
                 .Include(p => p.Categories.Where(c => c.Id == sourceCategoryId || c.Id == targetCategoryId))
                     .ThenInclude(c => c.Expenses.Where(e => e.Id == sourceExpenseId || e.Id == targetExpenseId))
                         .ThenInclude(e => e.Refunds)
+                .Include(p => p.Categories.Where(c => c.Id == sourceCategoryId || c.Id == targetCategoryId))
+                    .ThenInclude(c => c.Expenses.Where(e => e.Id == sourceExpenseId || e.Id == targetExpenseId))
+                        .ThenInclude(e => e.CreatedBy)
                 .FirstOrDefaultAsync();
 
             if (project == null)
@@ -97,16 +107,45 @@ namespace EasyFinance.Application.Features.ExpenseItemService
             if (expenseItem.Date.Year != targetExpense.Date.Year || expenseItem.Date.Month != targetExpense.Date.Month)
                 return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.CantAddExpenseItemWithDifferentYearOrMonthFromExpense);
 
+            if (expenseItem.Refunds.Any(r => !r.IsDeleted && r.Date < targetExpense.Date))
+                return AppResponse.Error(code: nameof(Refund.Date), description: ValidationMessages.RefundDateBeforeExpenseDate);
+
             var itemAmount = expenseItem.Amount;
-
-            if (sourceExpense.RefundedAmount > sourceExpense.GetAmountAfterRemovingItem(expenseItem))
-                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
-
-            if (targetExpense.RefundedAmount > targetExpense.GetAmountAfterAddingItem(expenseItem))
-                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            var targetHadActiveItems = targetExpense.HasActiveItems;
+            var targetOldAmount = targetExpense.Amount;
+            var targetOldDate = targetExpense.Date;
+            var targetOldName = targetExpense.Name;
+            var targetWasDeductible = targetExpense.IsDeductible;
 
             sourceExpense.Items.Remove(expenseItem);
+            ExpenseItem generatedItem = null;
+            if (!targetHadActiveItems && targetOldAmount > 0)
+            {
+                generatedItem = new ExpenseItem(
+                    name: targetOldName,
+                    date: targetOldDate,
+                    amount: targetOldAmount,
+                    createdBy: expenseItem.CreatedBy ?? targetExpense.CreatedBy,
+                    isDeductible: targetWasDeductible);
+                targetExpense.SetItems(new List<ExpenseItem> { generatedItem }.Concat(targetExpense.Items).ToList());
+            }
+
             targetExpense.AddItem(expenseItem);
+
+            foreach (var refund in expenseItem.Refunds)
+                refund.SetExpenseId(targetExpense.Id);
+
+            if (generatedItem != null)
+            {
+                var savedTarget = this.unitOfWork.ExpenseRepository.InsertOrUpdate(targetExpense);
+                if (savedTarget.Failed)
+                    return AppResponse.Error(savedTarget.Messages);
+
+                targetExpense.ReattachDirectRefundsToItem(generatedItem);
+                var validation = targetExpense.Validate;
+                if (validation.Failed)
+                    return AppResponse.Error(validation.Messages);
+            }
 
             await this.unitOfWork.CommitAsync();
 
@@ -123,7 +162,11 @@ namespace EasyFinance.Application.Features.ExpenseItemService
             var expense = await unitOfWork.ExpenseRepository
                 .Trackable()
                 .Include(e => e.Items)
+                    .ThenInclude(i => i.Refunds)
+                .Include(e => e.Items)
+                    .ThenInclude(i => i.CreatedBy)
                 .Include(e => e.Refunds)
+                .Include(e => e.CreatedBy)
                 .FirstOrDefaultAsync(e => e.Items.Any(item => item.Id == expenseItemId));
 
             if (expense == null)
@@ -133,9 +176,11 @@ namespace EasyFinance.Application.Features.ExpenseItemService
             if (expenseItem == null)
                 return AppResponse.Success();
 
-            if (expense.RefundedAmount > expense.GetAmountAfterRemovingItem(expenseItem))
-                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
-
+            foreach (var refund in expenseItem.Refunds.Where(r => !r.IsDeleted))
+            {
+                refund.SetDeletedWithItem();
+                unitOfWork.RefundRepository.InsertOrUpdate(refund);
+            }
             expenseItem.SetDeleted();
             unitOfWork.ExpenseItemRepository.InsertOrUpdate(expenseItem);
             await unitOfWork.CommitAsync();
@@ -152,7 +197,11 @@ namespace EasyFinance.Application.Features.ExpenseItemService
                 .Trackable()
                 .IgnoreQueryFilters()
                 .Include(e => e.Items)
+                    .ThenInclude(i => i.Refunds)
+                .Include(e => e.Items)
+                    .ThenInclude(i => i.CreatedBy)
                 .Include(e => e.Refunds)
+                .Include(e => e.CreatedBy)
                 .FirstOrDefaultAsync(e => e.Items.Any(item => item.Id == expenseItemId));
 
             if (expense == null)
@@ -162,11 +211,44 @@ namespace EasyFinance.Application.Features.ExpenseItemService
             if (expenseItem == null)
                 return AppResponse.Success();
 
-            if (expense.RefundedAmount > expense.GetAmountAfterAddingItem(expenseItem))
-                return AppResponse.Error(code: nameof(expenseItemId), description: ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            if (expenseItem.Refunds.Any(r => r.WasDeletedWithItem && r.Date < expense.Date))
+                return AppResponse.Error(code: nameof(Refund.Date), description: ValidationMessages.RefundDateBeforeExpenseDate);
 
+            var hadActiveItems = expense.HasActiveItems;
+            var oldAmount = expense.Amount;
+            var oldDate = expense.Date;
+            var oldName = expense.Name;
+            var wasDeductible = expense.IsDeductible;
             expenseItem.SetRestored();
+            foreach (var refund in expenseItem.Refunds.Where(r => r.WasDeletedWithItem))
+                refund.SetRestored();
+
+            ExpenseItem generatedItem = null;
+            if (!hadActiveItems && oldAmount > 0)
+            {
+                generatedItem = new ExpenseItem(
+                    name: oldName,
+                    date: oldDate,
+                    amount: oldAmount,
+                    createdBy: expenseItem.CreatedBy ?? expense.CreatedBy,
+                    isDeductible: wasDeductible);
+                expense.SetItems(new List<ExpenseItem> { generatedItem }.Concat(expense.Items).ToList());
+            }
+
             unitOfWork.ExpenseItemRepository.InsertOrUpdate(expenseItem);
+
+            if (generatedItem != null)
+            {
+                var savedExpense = unitOfWork.ExpenseRepository.InsertOrUpdate(expense);
+                if (savedExpense.Failed)
+                    return AppResponse.Error(savedExpense.Messages);
+
+                expense.ReattachDirectRefundsToItem(generatedItem);
+                var validation = expense.Validate;
+                if (validation.Failed)
+                    return AppResponse.Error(validation.Messages);
+            }
+
             await unitOfWork.CommitAsync();
 
             return AppResponse.Success();

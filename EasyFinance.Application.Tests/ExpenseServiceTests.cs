@@ -372,9 +372,16 @@ namespace EasyFinance.Application.Tests
             var scopedServices = scope.ServiceProvider;
             var expenseService = scopedServices.GetRequiredService<IExpenseService>();
             var refundService = scopedServices.GetRequiredService<IRefundService>();
+            var unitOfWork = scopedServices.GetRequiredService<IUnitOfWork>();
             var seeded = await this.SeedExpenseAsync(100m, itemised: true);
+            var itemId = await unitOfWork.ExpenseRepository.NoTrackable()
+                .Where(e => e.Id == seeded.ExpenseId)
+                .SelectMany(e => e.Items)
+                .Where(i => i.Name == "Item A")
+                .Select(i => i.Id)
+                .SingleAsync();
             (await refundService.CreateAsync(this.user1, seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId,
-                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 25m })).Succeeded.Should().BeTrue();
+                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 25m, ExpenseItemId = itemId })).Succeeded.Should().BeTrue();
 
             var response = await expenseService.GetByIdAsync(seeded.ExpenseId);
 
@@ -427,22 +434,29 @@ namespace EasyFinance.Application.Tests
             var refundService = scopedServices.GetRequiredService<IRefundService>();
             var unitOfWork = scopedServices.GetRequiredService<IUnitOfWork>();
             var seeded = await this.SeedExpenseAsync(100m, itemised: true);
+            var itemId = await unitOfWork.ExpenseRepository.NoTrackable()
+                .Where(e => e.Id == seeded.ExpenseId)
+                .SelectMany(e => e.Items)
+                .Where(i => i.Name == "Item A")
+                .Select(i => i.Id)
+                .SingleAsync();
             (await refundService.CreateAsync(this.user1, seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId,
-                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 70m })).Succeeded.Should().BeTrue();
+                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 50m, ExpenseItemId = itemId })).Succeeded.Should().BeTrue();
 
             var patch = new JsonPatchDocument<ExpenseRequestDTO>();
             patch.Operations.Add(new Operation<ExpenseRequestDTO>("replace", "/items/0/amount", null, 5m));
             var response = await expenseService.UpdateAsync(this.user1, seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId, patch);
 
             response.Failed.Should().BeTrue();
-            response.Messages.Should().Contain(m => m.Description == EasyFinance.Infrastructure.ValidationMessages.ExpenseAmountCantBeLessThanRefundedAmount);
+            response.Messages.Should().Contain(m =>
+                m.Description == EasyFinance.Infrastructure.ValidationMessages.ExpenseItemAmountCantBeLessThanRefundedAmount);
 
             var persisted = await unitOfWork.ExpenseRepository.NoTrackable()
                 .Include(e => e.Items)
                 .Include(e => e.Refunds)
                 .SingleAsync(e => e.Id == seeded.ExpenseId);
             persisted.Amount.Should().Be(100m);
-            persisted.RefundedAmount.Should().Be(70m);
+            persisted.RefundedAmount.Should().Be(50m);
         }
 
         [Fact]

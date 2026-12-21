@@ -45,11 +45,14 @@ export type OverviewStackParamList = {
     categoryId: string;
     month: string;
     expenseId: string;
-    /** Gross expense amount; the client-side cap is gross minus refunded. */
+    /** Refund target id when the refund belongs to an expense item. */
+    expenseItemId?: string;
+    expenseItemName?: string;
+    /** Gross amount of the target; the client-side cap is gross minus refunded. */
     expenseAmount: number;
-    /** Total already refunded on the expense, including the refund being edited. */
+    /** Total already refunded on the target, including the refund being edited. */
     refundedAmount: number;
-    /** Expense date (YYYY-MM-DD); a refund cannot predate it. */
+    /** Target date (YYYY-MM-DD); a refund cannot predate it. */
     expenseDate?: string;
     refundId?: string;
     initialValues?: {

@@ -78,7 +78,7 @@
 | PUT    | `/api/Projects/{projectId}/Categories/{categoryId}/Archive`   | Archive category                 |
 
 ### Expenses
-All expense responses include `refunds`, `refundedAmount` and `netAmount`; `amount` remains the gross purchase value and every spending total uses `netAmount`.
+All expense responses include `refunds`, `refundedAmount` and `netAmount`; `amount` remains the gross purchase value and every spending total uses `netAmount`. Each expense item also exposes its own `refunds`, `refundedAmount` and `netAmount`. For an itemised expense the top-level refund list and totals roll up its active items; they are not a second set of refunds.
 
 | Method | Route                                                                                    | Description                    |
 |--------|------------------------------------------------------------------------------------------|--------------------------------|
@@ -94,10 +94,12 @@ All expense responses include `refunds`, `refundedAmount` and `netAmount`; `amou
 | DELETE | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/attachments/{id}`| Delete attachment              |
 
 ### Refunds
+Refund responses include `expenseItemId`, which is null for a direct refund and otherwise identifies the owning item. A create request may include the same field to target an active leaf item of the routed expense. Once an expense has items, creation without that target is rejected; an expense without items rejects an item target. PATCH cannot change the target. Item refunds and their totals can be read from the item response without another request. Moving an item carries its refunds to the new expense, so their expense-scoped route changes with it.
+
 | Method | Route                                                                                                      | Description                       |
 |--------|------------------------------------------------------------------------------------------------------------|-----------------------------------|
-| GET    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds`                           | List refunds of an expense        |
-| POST   | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds`                           | Create refund                     |
+| GET    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds`                           | List direct and item refunds      |
+| POST   | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds`                           | Create a targeted refund          |
 | PATCH  | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds/{refundId}`               | Update refund                     |
 | DELETE | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds/{refundId}`               | Soft-delete refund                |
 | PUT    | `/api/Projects/{projectId}/Categories/{categoryId}/Expenses/{expenseId}/Refunds/{refundId}/restore`       | Restore refund                    |

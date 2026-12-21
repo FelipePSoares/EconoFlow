@@ -20,6 +20,7 @@ import { formatDate, toUtcMomentDate } from '../../../core/utils/date';
 import { CurrencyFormatPipe } from '../../../core/utils/pipes/currency-format.pipe';
 import { ExpenseDto } from '../models/expense-dto';
 import { RefundDto } from '../models/refund-dto';
+import { ExpenseItemDto } from '../models/expense-item-dto';
 import { RefundPatchModel } from '../models/refund-patch-model';
 import {
   maxRefundAmountValidator,
@@ -76,6 +77,9 @@ export class AddRefundComponent implements OnInit {
   expense?: ExpenseDto | null;
 
   @Input()
+  expenseItem?: ExpenseItemDto | null;
+
+  @Input()
   refund?: RefundDto | null;
 
   @Input()
@@ -112,7 +116,7 @@ export class AddRefundComponent implements OnInit {
       name: new FormControl(this.editingRefund?.name ?? '', [Validators.required, Validators.maxLength(150)]),
       date: new FormControl(initialDate, [
         Validators.required,
-        validRefundDateValidator(() => this.expense?.date ?? null)
+        validRefundDateValidator(() => this.getTargetDate())
       ]),
       amount: new FormControl(this.editingRefund?.amount ?? 0, [
         Validators.required,
@@ -139,15 +143,16 @@ export class AddRefundComponent implements OnInit {
   }
 
   getRemainingRefundable(): number {
-    const expenseAmount = Number(this.expense?.amount ?? 0);
-    const refundedAmount = this.expense
+    const target = this.expenseItem ?? this.expense;
+    const targetAmount = Number(target?.amount ?? 0);
+    const refundedAmount = target
       ? Number(
-          this.expense.refundedAmount
-          ?? (this.expense.refunds ?? []).reduce((sum, refund) => sum + Number(refund.amount || 0), 0)
+          target.refundedAmount
+          ?? (target.refunds ?? []).reduce((sum, refund) => sum + Number(refund.amount || 0), 0)
         )
       : 0;
     const originalRefundAmount = this.editingRefund ? Number(this.editingRefund.amount ?? 0) : 0;
-    const remaining = expenseAmount - refundedAmount + originalRefundAmount;
+    const remaining = targetAmount - refundedAmount + originalRefundAmount;
 
     return Math.max(0, Math.round(remaining * 100) / 100);
   }
@@ -203,7 +208,8 @@ export class AddRefundComponent implements OnInit {
           id: '',
           name,
           date: date as unknown as Date,
-          amount: parsedAmount
+          amount: parsedAmount,
+          expenseItemId: this.expenseItem?.id ?? null
         };
         const response = await firstValueFrom(this.expenseService.addRefund(
           this.projectId,
@@ -298,5 +304,9 @@ export class AddRefundComponent implements OnInit {
 
   private isNewEntity(id: string | undefined): boolean {
     return !!id && id.startsWith('new-');
+  }
+
+  private getTargetDate(): Date | null {
+    return this.expense?.date ?? null;
   }
 }

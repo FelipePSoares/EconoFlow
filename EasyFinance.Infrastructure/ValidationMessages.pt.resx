@@ -458,6 +458,21 @@ Você será redirecionado em 5 segundos...</value>
   <data name="ExpenseAmountCantBeLessThanRefundedAmount" xml:space="preserve">
     <value>O valor da despesa não pode ser inferior ao valor total reembolsado.</value>
   </data>
+  <data name="ExpenseItemAmountCantBeLessThanRefundedAmount" xml:space="preserve">
+    <value>O valor do item da despesa não pode ser inferior ao seu valor total reembolsado.</value>
+  </data>
+  <data name="RefundExceedsExpenseItemAmount" xml:space="preserve">
+    <value>O valor total reembolsado não pode exceder o valor do item da despesa.</value>
+  </data>
+  <data name="RefundRequiresExpenseItem" xml:space="preserve">
+    <value>Uma despesa com itens só pode ter reembolsos nos seus itens.</value>
+  </data>
+  <data name="RefundTargetItemNotFound" xml:space="preserve">
+    <value>O item da despesa do reembolso não foi encontrado nesta despesa.</value>
+  </data>
+  <data name="ExpenseItemRefundsRequireLeafItem" xml:space="preserve">
+    <value>Só é possível adicionar reembolsos a um item da despesa que não tenha subitens.</value>
+  </data>
   <data name="InvoiceDateRequired" xml:space="preserve">
     <value>A data da fatura é obrigatória para uma fatura de empresa.</value>
   </data>

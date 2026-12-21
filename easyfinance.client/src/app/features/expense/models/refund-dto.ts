@@ -6,6 +6,7 @@ export class RefundDto {
   name!: string;
   date!: Date;
   amount!: number;
+  expenseItemId?: string | null = null;
 
   static fromRefund(refund: Refund): RefundDto {
     const dto = new RefundDto();
@@ -13,6 +14,7 @@ export class RefundDto {
     dto.name = refund.name;
     dto.date = toLocalDate(refund.date);
     dto.amount = refund.amount;
+    dto.expenseItemId = refund.expenseItemId ?? null;
     return dto;
   }
 

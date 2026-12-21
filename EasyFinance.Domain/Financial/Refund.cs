@@ -17,18 +17,42 @@ namespace EasyFinance.Domain.Financial
             decimal amount = default,
             User createdBy = default,
             ICollection<Attachment> attachments = default,
-            Guid expenseId = default)
+            Guid expenseId = default,
+            Guid? expenseItemId = null)
             : base(name, date, amount, createdBy, attachments)
         {
             SetExpenseId(expenseId);
+            SetExpenseItemId(expenseItemId);
         }
 
         public Guid ExpenseId { get; private set; }
+        public Guid? ExpenseItemId { get; private set; }
         public bool IsDeleted { get; private set; }
+        public bool WasDeletedWithItem { get; private set; }
 
         public void SetExpenseId(Guid expenseId) => ExpenseId = expenseId;
-        public void SetDeleted() => IsDeleted = true;
-        public void SetRestored() => IsDeleted = false;
+        public void SetExpenseItemId(Guid? expenseItemId) => ExpenseItemId = expenseItemId;
+
+        public void SetDeleted()
+        {
+            IsDeleted = true;
+            WasDeletedWithItem = false;
+        }
+
+        public void SetDeletedWithItem()
+        {
+            if (IsDeleted)
+                return;
+
+            IsDeleted = true;
+            WasDeletedWithItem = true;
+        }
+
+        public void SetRestored()
+        {
+            IsDeleted = false;
+            WasDeletedWithItem = false;
+        }
 
         public override AppResponse Validate
         {
