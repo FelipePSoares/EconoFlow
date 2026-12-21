@@ -24,6 +24,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   follow a moved item, and deleting or restoring an item hides or restores its active
   refunds with it. Refunds the user already deleted stay deleted.
 
+### Security
+
+- **Tooling (#1173):** moved Jest's jsdom bridge to versions that use patched
+  `parse5`, and documented the remaining build-time-only `plist` advisory.
+
 ## [1.0.4] - 2026-12-20
 
 ### Added

@@ -12,10 +12,16 @@ inside this repository.
 
 ## Accepted advisories
 
-**None.** As of 2026-12-10 `npm audit` reports zero advisories at every severity in
-both lock files. The last row (GHSA-vfj7-8cjw-p6xm, the withdrawn `braces` advisory)
-stopped being reported when the withdrawal reached the registry feed, so it was
-deleted rather than left behind as stale documentation.
+The client lock file remains free of advisories. The mobile audit has one accepted
+advisory:
+
+| GHSA | Severity | Packages | Reason |
+|------|----------|----------|--------|
+| GHSA-rwwr-mcmf-whxp | high | plist | `expo-sharing` → `@expo/config-plugins` → `xcode` → `simple-plist` → `plist@3.1.1`. The patched `plist@5+` is ESM-only while `simple-plist@1.3.1` is CommonJS; no fixed `xcode` or `simple-plist` release exists. The package is build-time iOS project tooling, not part of the app runtime. Revisit when Expo updates the `xcode` chain. |
+
+The previous entry (GHSA-vfj7-8cjw-p6xm, the withdrawn `braces` advisory) stopped
+being reported when the withdrawal reached the registry feed, so it was deleted
+rather than left behind as stale documentation.
 
 The table format is kept here for the next advisory that genuinely cannot be patched
 from inside this repository: `| GHSA | Severity | Packages | Reason |`, one row per

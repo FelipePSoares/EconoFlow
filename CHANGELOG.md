@@ -27,6 +27,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   shows refund actions and totals on each item, and all spending summaries use the
   item-level refunded and net amounts.
 
+### Security
+
+- **Tooling (#1173):** refreshed transitive build and test dependency pins to patched
+  `parse5`, Vite and `systeminformation` releases.
+
 ## [1.1.74] - 2026-12-20
 
 ### Added

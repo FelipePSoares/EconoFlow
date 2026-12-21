@@ -54,6 +54,7 @@
     ]
   },
   "overrides": {
+    "@types/jsdom": "30.0.0",
     "@expo/ngrok": {
       "uuid": "14.0.3"
     },
@@ -69,6 +70,7 @@
     "follow-redirects": "1.16.3",
     "glob": "15.0.9",
     "http-cache-semantics": "4.3.0",
+    "jsdom": "31.3.0",
     "js-yaml@3": "3.15.3",
     "js-yaml@4": "4.3.3",
     "minimatch@10": "11.0.12",
