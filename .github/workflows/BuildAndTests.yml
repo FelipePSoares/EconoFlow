@@ -1,5 +1,6 @@
-# This workflow will build a .NET project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
+# Pull-request validation is gated by the areas the PR actually changes. The `changes`
+# job runs the tested classifier first; backend, web, mobile, integration and script
+# jobs only run for their area. Unknown files and workflow changes fall back to all areas.
 
 name: MR build and tests
 
@@ -18,9 +19,15 @@ permissions:
   pull-requests: read
 
 jobs:
-  build:
+  changes:
+    name: Changes — detect areas to validate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      web: ${{ steps.detect.outputs.web }}
+      mobile: ${{ steps.detect.outputs.mobile }}
+      integration: ${{ steps.detect.outputs.integration }}
 
     steps:
     - uses: actions/checkout@v7
@@ -31,6 +38,14 @@ jobs:
       uses: actions/setup-node@v7
       with:
         node-version: '22.x'
+
+    - name: Test the change detector
+      run: node --test scripts/detect-changes.test.mjs
+
+    # Documentation-only PRs still run this lightweight link/map check here.
+    # The heavier script suite belongs to script-tests and runs when scripts change.
+    - name: Validate the documentation map
+      run: node --test scripts/docs-organization.test.mjs
 
     # A release is a version increase, not a merge. Validate the metadata a PR
     # proposes so a missing changelog section or Android versionCode is caught
@@ -43,6 +58,72 @@ jobs:
         node scripts/release-notes.mjs --check --all
         node scripts/release-plan.mjs --event check --base "$BASE_REF"
 
+    - name: Classify changed paths
+      id: detect
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        changed="$RUNNER_TEMP/changed-files.txt"
+        : > "$changed"
+
+        fallback_all() {
+          echo "::warning::$1 Checking every area."
+          node scripts/detect-changes.mjs --all >> "$GITHUB_OUTPUT"
+        }
+
+        if [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+          fallback_all "No pull-request base/head commit to diff."
+          exit 0
+        fi
+
+        # A full-history checkout can still omit the base tip. Fetch it without
+        # --depth so the three-dot diff can find the merge base.
+        if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+          if ! git fetch --no-tags origin "$BASE_SHA" 2>/dev/null; then
+            fallback_all "Could not fetch base ${BASE_SHA}."
+            exit 0
+          fi
+        fi
+
+        if ! git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$changed"; then
+          fallback_all "Could not compute the changed files."
+          exit 0
+        fi
+
+        echo "Changed files ($(wc -l < "$changed")):"
+        sed 's/^/  /' "$changed"
+        node scripts/detect-changes.mjs "$changed" >> "$GITHUB_OUTPUT"
+
+    - name: Summarise changed areas
+      if: always()
+      run: |
+        {
+          echo "## Changed areas"
+          echo ""
+          echo "| area | changed |"
+          echo "|---|---|"
+          echo "| backend | ${{ steps.detect.outputs.backend }} |"
+          echo "| web | ${{ steps.detect.outputs.web }} |"
+          echo "| mobile | ${{ steps.detect.outputs.mobile }} |"
+          echo "| integration | ${{ steps.detect.outputs.integration }} |"
+          echo ""
+          echo "Unchanged areas are skipped; this is the expected result, not a failure."
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  backend-build:
+    name: Backend — build
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
       with:
@@ -53,6 +134,7 @@ jobs:
     # are retried, slowing every restore). This guards that mapping before the
     # restore below pays for a broken one.
     - name: Validate NuGet package source mapping
+      if: needs.changes.outputs.backend == 'true'
       run: pwsh -NoProfile -File scripts/nuget-source-mapping.test.ps1
 
     # TreatWarningsAsErrors turns NuGet audit findings into build errors, including
@@ -60,20 +142,8 @@ jobs:
     # every known transitive advisory is still pinned at or above its first patched
     # release, before the restore below fails on it.
     - name: Validate NuGet vulnerability pinning
+      if: needs.changes.outputs.backend == 'true'
       run: pwsh -NoProfile -File scripts/nuget-vulnerability-pinning.test.ps1
-
-    - name: Cache node_modules
-      id: cache-node-modules-build
-      uses: actions/cache@v6
-      with:
-        path: ./easyfinance.client/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('./easyfinance.client/package-lock.json') }}
-            
-    - name: Cache Cypress binary
-      uses: actions/cache@v6
-      with:
-        path: ~/.cache/Cypress
-        key: cypress-${{ runner.os }}-${{ hashFiles('./easyfinance.client/package-lock.json') }}
 
     - name: Restore dependencies
       run: dotnet restore EasyFinance.Server/EasyFinance.Server.csproj
@@ -82,6 +152,7 @@ jobs:
         GITEA_NUGET_TOKEN: ${{ secrets.GITEA_NUGET_TOKEN }}
 
     - name: Check code formatting
+      if: needs.changes.outputs.backend == 'true'
       run: dotnet format EasyFinance.Server/EasyFinance.Server.csproj --verify-no-changes --no-restore
 
     # Restrict the scan to nuget.org. Without --source the command runs its own restore
@@ -91,6 +162,7 @@ jobs:
     # consults is nuget.org's and a private-feed id carries no advisory, so no coverage
     # is lost. scripts/nuget-vulnerability-pinning.test.ps1 enforces --source.
     - name: Check for vulnerable NuGet packages
+      if: needs.changes.outputs.backend == 'true'
       run: dotnet list EasyFinance.Server/EasyFinance.Server.csproj package --vulnerable --include-transitive --source https://api.nuget.org/v3/index.json --no-restore
       env:
         GITEA_NUGET_USERNAME: ${{ secrets.GITEA_NUGET_USERNAME }}
@@ -100,6 +172,7 @@ jobs:
       run: dotnet build EasyFinance.Server/EasyFinance.Server.csproj --configuration Debug --no-restore
 
     - name: Restore test projects
+      if: needs.changes.outputs.backend == 'true'
       run: |
         dotnet restore EasyFinance.Domain.Tests/EasyFinance.Domain.Tests.csproj
         dotnet restore EasyFinance.Application.Tests/EasyFinance.Application.Tests.csproj
@@ -109,6 +182,7 @@ jobs:
         GITEA_NUGET_TOKEN: ${{ secrets.GITEA_NUGET_TOKEN }}
 
     - name: Build test projects
+      if: needs.changes.outputs.backend == 'true'
       run: |
         dotnet build EasyFinance.Domain.Tests/EasyFinance.Domain.Tests.csproj --configuration Debug --no-restore
         dotnet build EasyFinance.Application.Tests/EasyFinance.Application.Tests.csproj --configuration Debug --no-restore
@@ -123,13 +197,10 @@ jobs:
           EasyFinance*/obj/**
         retention-days: 1
 
-    - name: Install dependencies
-      if: steps.cache-node-modules-build.outputs.cache-hit != 'true'
-      run: npm install
-      working-directory: ./easyfinance.client
-
-  unit-tests:
-    needs: [build]
+  backend-tests:
+    name: Backend — tests
+    needs: [changes, backend-build]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -140,23 +211,6 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: 10.0.x
-
-    - name: Install Node.js
-      uses: actions/setup-node@v7
-      with:
-        node-version: '22.x'
-    
-    - name: Cache node_modules
-      id: cache-node-modules-unit
-      uses: actions/cache@v6
-      with:
-        path: ./easyfinance.client/node_modules
-        key: node-modules-${{ runner.os }}-${{ hashFiles('./easyfinance.client/package-lock.json') }}
-
-    - name: Install dependencies
-      if: steps.cache-node-modules-unit.outputs.cache-hit != 'true'
-      run: npm install
-      working-directory: ./easyfinance.client
 
     - name: Download backend build outputs
       uses: actions/download-artifact@v8
@@ -188,7 +242,7 @@ jobs:
       run: |
         COVERAGE_FILE=$(find . -name "coverage.cobertura.xml" -type f | head -1)
         if [ -z "$COVERAGE_FILE" ]; then
-          echo "::warning::No coverage.cobertura.xml file found â€” skipping threshold check"
+          echo "::warning::No coverage.cobertura.xml file found — skipping threshold check"
           exit 0
         fi
         LINE_RATE=$(grep -oP 'line-rate="\K[0-9.]+' "$COVERAGE_FILE" | head -1)
@@ -218,6 +272,33 @@ jobs:
         reporter: dotnet-trx
         fail-on-error: false
 
+  web-tests:
+    name: Web — tests, lint, audit
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '22.x'
+
+    - name: Cache node_modules
+      id: cache-node-modules-web
+      uses: actions/cache@v6
+      with:
+        path: ./easyfinance.client/node_modules
+        key: node-modules-${{ runner.os }}-${{ hashFiles('./easyfinance.client/package-lock.json') }}
+
+    - name: Install dependencies
+      if: steps.cache-node-modules-web.outputs.cache-hit != 'true'
+      run: npm install
+      working-directory: ./easyfinance.client
+
     - name: Run Angular tests
       id: angular
       run: npm test -- --watch=false --browsers=ChromeHeadlessCI
@@ -234,66 +315,48 @@ jobs:
       working-directory: ./easyfinance.client
 
   mobile-check:
+    name: Mobile — tests, typecheck, lint, audit
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
     - uses: actions/checkout@v7
 
-    - name: Detect mobile changes in PR
-      id: mobile-changes
-      uses: dorny/paths-filter@v4
-      with:
-        filters: |
-          mobile:
-            - 'econoflow-mobile/src/**'
-            - 'econoflow-mobile/App.tsx'
-            - 'econoflow-mobile/package.json'
-            - 'econoflow-mobile/package-lock.json'
-            - 'econoflow-mobile/tsconfig.json'
-            - 'econoflow-mobile/.eslintrc.js'
-            - 'scripts/audit-gate.mjs'
-            - 'docs/security/security-exceptions.md'
-
     - name: Install Node.js
-      if: steps.mobile-changes.outputs.mobile == 'true'
       uses: actions/setup-node@v7
       with:
         node-version: '22.x'
 
     - name: Cache mobile node_modules
-      if: steps.mobile-changes.outputs.mobile == 'true'
       uses: actions/cache@v6
       with:
         path: ./econoflow-mobile/node_modules
         key: mobile-node-modules-${{ runner.os }}-${{ hashFiles('./econoflow-mobile/package-lock.json') }}
 
     - name: Install mobile dependencies
-      if: steps.mobile-changes.outputs.mobile == 'true'
       run: npm ci
       working-directory: ./econoflow-mobile
 
     - name: TypeScript check
-      if: steps.mobile-changes.outputs.mobile == 'true'
       run: npm run typecheck
       working-directory: ./econoflow-mobile
 
     - name: Lint
-      if: steps.mobile-changes.outputs.mobile == 'true'
       run: npm run lint
       working-directory: ./econoflow-mobile
 
     - name: Run mobile unit tests
-      if: steps.mobile-changes.outputs.mobile == 'true'
       run: npm test
       working-directory: ./econoflow-mobile
 
     - name: Run mobile dependency audit gate
-      if: steps.mobile-changes.outputs.mobile == 'true'
       run: node ../scripts/audit-gate.mjs .
       working-directory: ./econoflow-mobile
 
   script-tests:
+    name: Scripts — policy and tooling tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -329,7 +392,9 @@ jobs:
       run: node scripts/generate-sbom.mjs --skip-nuget --output sbom-smoke
 
   integration-tests:
-    needs: [build]
+    name: Integration — Cypress against the real stack
+    needs: [changes, backend-build]
+    if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
 

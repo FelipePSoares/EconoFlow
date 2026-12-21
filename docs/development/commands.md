@@ -56,6 +56,31 @@ See [Persistence](../architecture/backend/persistence.md) before editing migrati
 - Root `nuget.config` uses package source mapping; the private-feed rules are in
   [Supply-chain security](../architecture/shared/supply-chain-security.md).
 
+### Changed-area CI
+
+The pull-request workflow [BuildAndTests.yml](../../.github/workflows/BuildAndTests.yml) starts
+with a lightweight `changes` job. It tests and runs
+[`scripts/detect-changes.mjs`](../../scripts/detect-changes.mjs), which classifies the PR's
+`base...head` paths into `backend`, `web`, `mobile` and `integration` areas:
+
+| Area | Runs for | CI jobs |
+|---|---|---|
+| `backend` | backend source/build inputs or backend tests | `backend-build`, `backend-tests` |
+| `web` | Angular source, unit tests, Cypress specs/config or web audit inputs | `web-tests` |
+| `mobile` | anything under `econoflow-mobile/`, mobile audit inputs or the shared audit gate | `mobile-check` |
+| `integration` | backend/web source or build inputs, Cypress, container files or `VERSION` | `integration-tests` |
+
+Backend test-only changes skip the integration stack. Mobile-only changes skip backend and web.
+Documentation-only changes run the `changes` job and the lightweight always-on `script-tests`
+policy suite, but no backend, web, mobile or integration job. The policy suite stays always-on
+because it guards the CRA artefacts, the audit allow-list and the documentation map.
+
+The detector is fail-safe: an unknown file, an executable workflow change, a missing base commit
+or a diff it cannot compute marks every area changed. `VERSION` runs backend and web checks;
+changes to the shared audit gate or the dependency-exception register re-run the npm audits they
+affect. See the [detector tests](../../scripts/detect-changes.test.mjs) for the complete mapping
+contract.
+
 ## Web frontend
 
 ```powershell

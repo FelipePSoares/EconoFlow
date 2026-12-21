@@ -11,7 +11,7 @@ All third-party dependencies are scanned on every pull request in
 
 | Ecosystem | Gate | Where |
 |-----------|------|-------|
-| npm (`easyfinance.client`) | `node ../scripts/audit-gate.mjs .` | `unit-tests` job |
+| npm (`easyfinance.client`) | `node ../scripts/audit-gate.mjs .` | `web-tests` job |
 | npm (`econoflow-mobile`) | `node ../scripts/audit-gate.mjs .` | `mobile-check` job |
 | NuGet (direct and transitive) | NuGet audit, promoted to an error by `TreatWarningsAsErrors` during restore | every `restore` step |
 | NuGet (vulnerability report) | `dotnet list … package --vulnerable --include-transitive --source https://api.nuget.org/v3/index.json` | `build` job |
