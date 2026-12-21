@@ -117,7 +117,7 @@ describe('EconoFlow - expense item add Tests', () => {
 
     cy.wait('@getExpense');
 
-    cy.contains('.name-sub', expenseItemName).closest('.d-flex').within(() => {
+    cy.contains('.name-sub', expenseItemName).closest('.item-summary-row').within(() => {
       cy.get('[data-testid="expense-item-deductible-flag"]').should('be.visible');
       cy.get('[data-testid="expense-item-proof-flag"]').should('be.visible');
     });

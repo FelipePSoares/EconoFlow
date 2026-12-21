@@ -17,6 +17,9 @@
   --app-border-color: #d8e0ea;
   --app-muted-text: #6c757d;
   --app-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.08);
+  --app-refund-bg: #eef8f2;
+  --app-refund-border: #b8e2ce;
+  --app-refund-text: #176548;
   --app-scrollbar-track: #f1f1f1;
   --app-scrollbar-thumb: #6c757d;
   --app-scrollbar-thumb-hover: #495057;
@@ -38,6 +41,9 @@
   --app-border-color: #314357;
   --app-muted-text: #a8b6c7;
   --app-shadow-sm: 0 8px 18px rgba(0, 0, 0, 0.35);
+  --app-refund-bg: rgba(76, 211, 162, 0.1);
+  --app-refund-border: rgba(76, 211, 162, 0.3);
+  --app-refund-text: #85e8c0;
   --app-scrollbar-track: #182437;
   --app-scrollbar-thumb: #4b5f77;
   --app-scrollbar-thumb-hover: #5c7391;

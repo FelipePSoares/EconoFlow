@@ -21,6 +21,16 @@ describe('attachment i18n catalogues', () => {
     });
   });
 
+  it('should define the summary-first refund strings in both languages', () => {
+    ['RefundSummarySingle', 'RefundSummaryPlural', 'RefundKind'].forEach(key => {
+      expect(english[key]).withContext(`en: ${key}`).toBeTruthy();
+      expect(portuguese[key]).withContext(`pt: ${key}`).toBeTruthy();
+    });
+    expect(english['RefundSummarySingle']).toContain('{{amount}}');
+    expect(english['RefundSummaryPlural']).toContain('{{count}}');
+    expect(english['RefundSummaryPlural']).toContain('{{amount}}');
+  });
+
   it('should keep the generic upload message distinct from the content one', () => {
     expect(english['IncomeAttachmentContentInvalid']).not.toBe(english['IncomeAttachmentUploadFailed']);
     expect(english['DeductibleProofContentInvalid']).not.toBe(english['DeductibleProofUploadFailed']);

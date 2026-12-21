@@ -22,7 +22,7 @@
 | ProjectListScreen      | View and switch between projects                                 |
 | CreateProjectScreen    | New project form                                                 |
 | CategoryListScreen     | Category list with budget vs. actual progress bars               |
-| ExpenseListScreen      | Expense list within a category                                   |
+| ExpenseListScreen      | Expense list within a category; expandable per-item refund summaries and a continuous item timeline |
 | ExpenseFormScreen      | Create / edit expense                                            |
 | RefundFormScreen       | Create / edit a direct refund or a refund for an expense item    |
 | IncomeListScreen       | Income list for the active month                                 |

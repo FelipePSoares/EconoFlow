@@ -123,7 +123,7 @@ describe('EconoFlow - expense item list Tests', () => {
           // can type into the PARENT expense's editor and wait forever for a PATCH about an item.
           cy.clickWhenLoaderGone('.btn-link')
 
-          cy.get('button[name=edit-sub]').should('have.length', 2)
+          cy.get('[data-testid^="item-actions-toggle-"]').should('have.length', 2)
         })
       })
     })
@@ -138,9 +138,11 @@ describe('EconoFlow - expense item list Tests', () => {
    * that can never arrive for an item. Asserting `itemIds` here fails fast and names the cause.
    */
   const openEditorFor = (position: 'first' | 'last'): Cypress.Chainable => {
+    const itemId = itemIds[position === 'first' ? 0 : 1];
     return cy
-      .get('button[name=edit-sub]')[position]()
+      .get(`[data-testid="item-actions-toggle-${itemId}"]`)
       .click()
+      .then(() => cy.get('.cdk-overlay-container button[name=edit-sub]').click())
       .then(() => cy.get('app-expense-item form').should('have.length', 1))
       .then(() => {
         cy.get('input[formControlName=name]')

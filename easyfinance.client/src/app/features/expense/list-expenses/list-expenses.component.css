@@ -93,3 +93,204 @@
   color: #ffe0b2;
   border-color: #8a6a3d;
 }
+
+.item-summary-row {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  width: 100%;
+  margin-bottom: .5rem;
+}
+
+.item-summary-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.item-summary-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .65rem;
+  margin-top: .2rem;
+  color: var(--app-muted-text);
+  font-size: .85rem;
+  line-height: 1.35;
+}
+
+.item-summary-meta .date-sub {
+  white-space: nowrap;
+}
+
+.item-summary-amounts {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .05rem;
+  padding-top: .05rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.item-summary-amounts .amount-net {
+  color: var(--bs-danger);
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.item-summary-amounts .amount-original {
+  color: var(--app-muted-text);
+  font-size: .78rem;
+  text-decoration: line-through;
+  white-space: nowrap;
+}
+
+.item-summary-actions .item-actions-toggle {
+  padding: .2rem .45rem;
+  line-height: 1.1;
+}
+
+.refund-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  max-width: 100%;
+  padding: .2rem .6rem;
+  border: 1px solid var(--app-refund-border);
+  border-radius: 999px;
+  background: var(--app-refund-bg);
+  color: var(--app-refund-text);
+  font-size: .76rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.refund-summary-chip:hover {
+  filter: brightness(1.05);
+}
+
+.refund-summary-chip:focus-visible,
+.refund-add-link:focus-visible {
+  outline: 2px solid var(--app-brand-primary);
+  outline-offset: 2px;
+}
+
+.refund-summary-chip .bi {
+  font-size: .72rem;
+  line-height: 1;
+}
+
+.refund-add-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .1rem .15rem;
+  color: var(--app-brand-primary);
+  font-size: .76rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.refund-add-link:hover {
+  color: var(--app-brand-primary-hover);
+  text-decoration: underline;
+}
+
+.refund-add-link .bi {
+  font-size: .7rem;
+}
+
+.expense-refund-summary {
+  display: flex;
+  align-items: center;
+}
+
+.refunds-section {
+  margin-left: .2rem;
+  padding: .55rem .65rem .2rem;
+  border: 1px solid var(--app-refund-border);
+  border-radius: .8rem;
+  background: var(--app-refund-bg);
+}
+
+.refund-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .12rem .5rem;
+  border: 1px solid var(--app-refund-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-refund-text);
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.refund-kind .bi {
+  font-size: .68rem;
+}
+
+.refund-row .credit-amount {
+  color: var(--app-refund-text);
+  font-weight: 600;
+}
+
+@media (max-width: 575.98px) {
+  .sublist.ms-4 {
+    margin-left: .75rem !important;
+  }
+
+  .item-summary-row {
+    gap: .45rem;
+  }
+
+  .item-summary-meta {
+    gap: .3rem .45rem;
+    font-size: .78rem;
+  }
+
+  .item-summary-amounts .amount-net {
+    font-size: .9rem;
+  }
+
+  .item-summary-amounts .amount-original {
+    font-size: .72rem;
+  }
+
+  .refund-summary-chip {
+    gap: .25rem;
+    padding: .15rem .45rem;
+    font-size: .69rem;
+  }
+
+  .refund-summary-chip .bi {
+    font-size: .64rem;
+  }
+
+  .refund-add-link {
+    font-size: .69rem;
+  }
+
+  .refunds-section {
+    margin-left: 0;
+    padding: .45rem .5rem .1rem;
+  }
+
+  .refund-kind {
+    padding: .1rem .4rem;
+    font-size: .59rem;
+  }
+
+  .item-summary-actions .item-actions-toggle {
+    padding: .18rem .35rem;
+  }
+}

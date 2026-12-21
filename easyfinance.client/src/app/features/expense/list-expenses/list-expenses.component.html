@@ -156,95 +156,124 @@
                           [disabled]="!canAddOrEdit() || isArchived || isWideScreen"
                           actionIcon="trash"
                           (actionTriggered)="swipeDeleteSubExpense(expense, subExpense)">
-                          <div class="d-flex align-items-center mb-2">
-                            <div class="flex-grow-1">
+                          <div class="item-summary-row">
+                            <div class="item-summary-main">
                               @if (subExpense.name && subExpense.name.trim()) {
                                 <span class="fw-normal name-sub">{{ subExpense.name }}</span>
                               } @else {
                                 <span class="fw-normal text-muted fst-italic name-sub-placeholder">{{ 'PlaceholderItemWithoutName' | translate }}</span>
                               }
 
-                              <div class="expense-flags expense-item-flags my-1" [class.archived]="isArchived">
-                                @if (subExpense.isDeductible) {
-                                  <span class="expense-flag expense-flag-deductible" data-testid="expense-item-deductible-flag">
-                                    <i class="bi bi-receipt-cutoff me-1"></i>
-                                    {{ 'FieldIsDeductible' | translate }}
-                                  </span>
-                                }
+                              <div class="item-summary-meta">
+                                <span class="date-sub">
+                                  <i class="bi bi-calendar me-1" aria-hidden="true"></i>
+                                  {{ subExpense.date | date: 'shortDate' : undefined : currentLanguage }}
+                                </span>
 
                                 @if (hasItemRefunds(subExpense)) {
-                                  <span class="expense-flag expense-flag-refund" data-testid="item-refunded-flag">
-                                    <i class="bi bi-arrow-counterclockwise me-1"></i>
-                                    {{ 'RefundedSummary' | translate: { refunded: formatCurrency(subExpense.refundedAmount ?? 0), net: formatCurrency(subExpense.netAmount ?? subExpense.amount) } }}
-                                  </span>
-                                }
-
-                                @if (hasDeductibleProofItem(subExpense)) {
-                                  @if (getDeductibleProofItemDownloadUrl(expense, subExpense); as proofItemDownloadUrl) {
-                                    <a class="expense-flag expense-flag-proof expense-flag-link"
-                                      [href]="proofItemDownloadUrl"
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      data-testid="expense-item-proof-flag">
-                                      <i class="bi bi-paperclip me-1"></i>
-                                      {{ 'DeductibleProofAttached' | translate }}
-                                    </a>
-                                  } @else {
-                                    <span class="expense-flag expense-flag-proof" data-testid="expense-item-proof-flag">
-                                      <i class="bi bi-paperclip me-1"></i>
-                                      {{ 'DeductibleProofAttached' | translate }}
-                                    </span>
-                                  }
+                                  <button
+                                    type="button"
+                                    class="refund-summary-chip"
+                                    [attr.aria-expanded]="isRefundDetailsExpanded(expense, subExpense)"
+                                    [attr.data-testid]="'item-refund-toggle-' + subExpense.id"
+                                    (click)="toggleRefundDetails(expense, subExpense)">
+                                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                    <span>{{ getRefundSummaryKey(subExpense.refunds) | translate: { count: subExpense.refunds?.length ?? 0, amount: formatCurrency(subExpense.refundedAmount ?? 0) } }}</span>
+                                    <i class="bi" [class]="isRefundDetailsExpanded(expense, subExpense) ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                                  </button>
+                                } @else if (canManageRefunds() && !isCreatingRefund(expense, subExpense)) {
+                                  <button
+                                    type="button"
+                                    class="refund-add-link"
+                                    [attr.data-testid]="'item-refund-add-' + subExpense.id"
+                                    (click)="startCreateRefund(expense, subExpense)">
+                                    <i class="bi bi-plus" aria-hidden="true"></i>
+                                    {{ 'ButtonAddRefund' | translate }}
+                                  </button>
                                 }
                               </div>
 
-                              <p class="text-muted fs-6 mb-1">
-                                <span class="me-3 date-sub">
-                                  <i class="bi bi-calendar me-1"></i>
-                                  {{ subExpense.date | date: 'shortDate' : undefined : currentLanguage }}
-                                </span>
-                                <span class="text-nowrap amount-sub privacy-sensitive-value">
-                                  <i class="bi bi-cash-coin me-1"></i>
-                                  {{ subExpense.amount | currencyFormat }}
-                                </span>
-                              </p>
+                              @if (subExpense.isDeductible || hasDeductibleProofItem(subExpense)) {
+                                <div class="expense-flags expense-item-flags my-1" [class.archived]="isArchived">
+                                  @if (subExpense.isDeductible) {
+                                    <span class="expense-flag expense-flag-deductible" data-testid="expense-item-deductible-flag">
+                                      <i class="bi bi-receipt-cutoff me-1"></i>
+                                      {{ 'FieldIsDeductible' | translate }}
+                                    </span>
+                                  }
+
+                                  @if (hasDeductibleProofItem(subExpense)) {
+                                    @if (getDeductibleProofItemDownloadUrl(expense, subExpense); as proofItemDownloadUrl) {
+                                      <a class="expense-flag expense-flag-proof expense-flag-link"
+                                        [href]="proofItemDownloadUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        data-testid="expense-item-proof-flag">
+                                        <i class="bi bi-paperclip me-1"></i>
+                                        {{ 'DeductibleProofAttached' | translate }}
+                                      </a>
+                                    } @else {
+                                      <span class="expense-flag expense-flag-proof" data-testid="expense-item-proof-flag">
+                                        <i class="bi bi-paperclip me-1"></i>
+                                        {{ 'DeductibleProofAttached' | translate }}
+                                      </span>
+                                    }
+                                  }
+                                </div>
+                              }
+                            </div>
+
+                            <div class="item-summary-amounts">
+                              @if (hasItemRefunds(subExpense)) {
+                                <span class="amount-net privacy-sensitive-value" [attr.data-testid]="'item-net-amount-' + subExpense.id">−{{ formatCurrency(subExpense.netAmount ?? subExpense.amount) }}</span>
+                                <span class="amount-original privacy-sensitive-value" [attr.data-testid]="'item-gross-amount-' + subExpense.id">{{ formatCurrency(subExpense.amount) }}</span>
+                              } @else {
+                                <span class="amount-net privacy-sensitive-value" [attr.data-testid]="'item-net-amount-' + subExpense.id">−{{ formatCurrency(subExpense.amount) }}</span>
+                              }
                             </div>
 
                             @if (canAddOrEdit()) {
-                              <div class="btn-group btn-group-sm">
-                                <button name="edit-sub" class="btn btn-outline-secondary" (click)="startEditSubExpense(expense, subExpense)">
-                                  <i class="bi bi-pencil-square"></i>
-                                </button>
+                              <div class="item-summary-actions">
                                 <button
-                                  name="move-sub"
-                                  class="btn btn-outline-secondary"
-                                  [attr.aria-label]="'ButtonMove' | translate"
-                                  [title]="'ButtonMove' | translate"
-                                  (click)="startMoveSubExpense(expense, subExpense)">
-                                  <i class="bi bi-arrow-left-right"></i>
+                                  type="button"
+                                  class="btn btn-outline-secondary btn-sm item-actions-toggle"
+                                  [matMenuTriggerFor]="itemActionsMenu"
+                                  aria-haspopup="menu"
+                                  [attr.aria-label]="('Actions' | translate) + ': ' + (subExpense.name || ('PlaceholderItemWithoutName' | translate))"
+                                  [attr.data-testid]="'item-actions-toggle-' + subExpense.id">
+                                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                                 </button>
-                                @if (isWideScreen && !isArchived) {
-                                  <button
-                                    type="button"
-                                    name="delete-sub"
-                                    class="btn btn-outline-danger"
-                                    data-testid="delete-sub-expense-button"
-                                    [attr.aria-label]="'ButtonDelete' | translate"
-                                    [title]="'ButtonDelete' | translate"
-                                    (click)="swipeDeleteSubExpense(expense, subExpense)">
-                                    <i class="bi bi-trash"></i>
+                                <mat-menu #itemActionsMenu="matMenu" xPosition="before">
+                                  <button type="button" name="edit-sub" mat-menu-item (click)="startEditSubExpense(expense, subExpense)">
+                                    <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>
+                                    {{ 'ButtonEditItem' | translate }}
                                   </button>
-                                }
+                                  <button type="button" name="move-sub" mat-menu-item (click)="startMoveSubExpense(expense, subExpense)">
+                                    <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>
+                                    {{ 'ButtonMove' | translate }}
+                                  </button>
+                                  @if (isWideScreen && !isArchived) {
+                                    <button
+                                      type="button"
+                                      name="delete-sub"
+                                      mat-menu-item
+                                      class="text-danger"
+                                      data-testid="delete-sub-expense-button"
+                                      [attr.aria-label]="'ButtonDelete' | translate"
+                                      (click)="swipeDeleteSubExpense(expense, subExpense)">
+                                      <i class="bi bi-trash me-2" aria-hidden="true"></i>
+                                      {{ 'ButtonDelete' | translate }}
+                                    </button>
+                                  }
+                                </mat-menu>
                               </div>
                             }
                           </div>
                         </app-swipe-delete-row>
                       }
 
-                      @if (hasItemRefunds(subExpense) || canManageRefunds() || isCreatingRefund(expense, subExpense)) {
-                        <div class="refunds-section mt-2 mb-3 border-top pt-2" [attr.data-testid]="'item-refunds-section-' + subExpense.id">
-                          <h3 class="fs-6 fw-semibold mb-2">{{ 'Refunds' | translate }}</h3>
-
+                      @if (isRefundDetailsExpanded(expense, subExpense)) {
+                        <div class="refunds-section item-refunds-section mt-2 mb-3" [attr.data-testid]="'item-refunds-section-' + subExpense.id">
                           @for (refund of subExpense.refunds; track refund.id) {
                             @if (isEditingRefund(expense, refund, subExpense)) {
                               <app-refund
@@ -265,16 +294,21 @@
                                 (actionTriggered)="swipeDeleteRefund(expense, refund)">
                                 <div class="d-flex align-items-center mb-2 refund-row" data-testid="item-refund-row">
                                   <div class="flex-grow-1">
-                                    <span class="fw-normal refund-name">{{ refund.name }}</span>
+                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                      <span class="refund-kind">
+                                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                        {{ 'RefundKind' | translate }}
+                                      </span>
+                                      <span class="fw-normal refund-name">{{ refund.name }}</span>
+                                    </div>
 
                                     <p class="text-muted fs-6 mb-1">
                                       <span class="me-3 refund-date">
-                                        <i class="bi bi-calendar me-1"></i>
+                                        <i class="bi bi-calendar me-1" aria-hidden="true"></i>
                                         {{ refund.date | date: 'shortDate' : undefined : currentLanguage }}
                                       </span>
-                                      <span class="text-nowrap refund-amount privacy-sensitive-value">
-                                        <i class="bi bi-cash-coin me-1"></i>
-                                        {{ refund.amount | currencyFormat }}
+                                      <span class="text-nowrap refund-amount privacy-sensitive-value credit-amount">
+                                        +{{ refund.amount | currencyFormat }}
                                       </span>
                                     </p>
                                   </div>
@@ -327,7 +361,7 @@
                               <button
                                 type="button"
                                 class="btn btn-sm btn-outline-primary"
-                                data-testid="add-item-refund-button"
+                                [attr.data-testid]="'item-refund-add-' + subExpense.id"
                                 (click)="startCreateRefund(expense, subExpense)">
                                 <i class="bi bi-plus me-1"></i>
                                 {{ 'ButtonAddRefund' | translate }}
@@ -359,97 +393,126 @@
                     }
 
                     @if ((!expense.items || expense.items.length === 0) && (hasRefunds(expense) || canManageRefunds() || isCreatingRefund(expense))) {
-                      <div class="refunds-section mt-3 border-top pt-2" data-testid="expense-refunds-section">
-                      <h3 class="fs-6 fw-semibold mb-2">{{ 'Refunds' | translate }}</h3>
-
-                      @for (refund of expense.refunds; track refund.id) {
-                        @if (isEditingRefund(expense, refund)) {
-                          <app-refund
-                            [projectId]="projectId"
-                            [categoryId]="categoryId"
-                            [expenseId]="expense.id"
-                            [expense]="expense"
-                            [refund]="refund"
-                            [inlineMode]="true"
-                            (saved)="onRefundSaved()"
-                            (canceled)="cancelRefundForm()">
-                          </app-refund>
-                        } @else {
-                          <app-swipe-delete-row
-                            [disabled]="!canManageRefunds() || isWideScreen"
-                            actionIcon="trash"
-                            (actionTriggered)="swipeDeleteRefund(expense, refund)">
-                            <div class="d-flex align-items-center mb-2 refund-row" data-testid="expense-refund-row">
-                              <div class="flex-grow-1">
-                                <span class="fw-normal refund-name">{{ refund.name }}</span>
-
-                                <p class="text-muted fs-6 mb-1">
-                                  <span class="me-3 refund-date">
-                                    <i class="bi bi-calendar me-1"></i>
-                                    {{ refund.date | date: 'shortDate' : undefined : currentLanguage }}
-                                  </span>
-                                  <span class="text-nowrap refund-amount privacy-sensitive-value">
-                                    <i class="bi bi-cash-coin me-1"></i>
-                                    {{ refund.amount | currencyFormat }}
-                                  </span>
-                                </p>
-                              </div>
-
-                              @if (canManageRefunds()) {
-                                <div class="btn-group btn-group-sm">
-                                  <button
-                                    name="edit-refund"
-                                    class="btn btn-outline-secondary"
-                                    data-testid="edit-refund-button"
-                                    [attr.aria-label]="'ButtonEditRefund' | translate"
-                                    [title]="'ButtonEditRefund' | translate"
-                                    (click)="startEditRefund(expense, refund)">
-                                    <i class="bi bi-pencil-square"></i>
-                                  </button>
-                                  @if (isWideScreen) {
-                                    <button
-                                      type="button"
-                                      name="delete-refund"
-                                      class="btn btn-outline-danger"
-                                      data-testid="delete-refund-button"
-                                      [attr.aria-label]="'ButtonDelete' | translate"
-                                      [title]="'ButtonDelete' | translate"
-                                      (click)="swipeDeleteRefund(expense, refund)">
-                                      <i class="bi bi-trash"></i>
-                                    </button>
-                                  }
-                                </div>
-                              }
-                            </div>
-                          </app-swipe-delete-row>
-                        }
-                      }
-
-                      @if (isCreatingRefund(expense)) {
-                        <app-refund
-                          [projectId]="projectId"
-                          [categoryId]="categoryId"
-                          [expenseId]="expense.id"
-                          [expense]="expense"
-                          [inlineMode]="true"
-                          (saved)="onRefundSaved()"
-                          (canceled)="cancelRefundForm()">
-                        </app-refund>
-                      }
-
-                      @if (canManageRefunds() && !isCreatingRefund(expense)) {
-                        <div class="mt-2">
+                      <div class="expense-refund-summary mt-2 mb-2">
+                        @if (hasRefunds(expense)) {
                           <button
                             type="button"
-                            class="btn btn-sm btn-outline-primary"
-                            data-testid="add-refund-button"
+                            class="refund-summary-chip"
+                            [attr.aria-expanded]="isRefundDetailsExpanded(expense)"
+                            [attr.data-testid]="'expense-refund-toggle-' + expense.id"
+                            (click)="toggleRefundDetails(expense)">
+                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                            <span>{{ getRefundSummaryKey(expense.refunds) | translate: { count: expense.refunds?.length ?? 0, amount: formatCurrency(expense.refundedAmount ?? 0) } }}</span>
+                            <i class="bi" [class]="isRefundDetailsExpanded(expense) ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+                          </button>
+                        } @else if (canManageRefunds() && !isCreatingRefund(expense)) {
+                          <button
+                            type="button"
+                            class="refund-add-link"
+                            [attr.data-testid]="'expense-refund-add-' + expense.id"
                             (click)="startCreateRefund(expense)">
-                            <i class="bi bi-plus me-1"></i>
+                            <i class="bi bi-plus" aria-hidden="true"></i>
                             {{ 'ButtonAddRefund' | translate }}
                           </button>
+                        }
+                      </div>
+
+                      @if (isRefundDetailsExpanded(expense)) {
+                        <div class="refunds-section mt-1 mb-2" data-testid="expense-refunds-section">
+                          @for (refund of expense.refunds; track refund.id) {
+                            @if (isEditingRefund(expense, refund)) {
+                              <app-refund
+                                [projectId]="projectId"
+                                [categoryId]="categoryId"
+                                [expenseId]="expense.id"
+                                [expense]="expense"
+                                [refund]="refund"
+                                [inlineMode]="true"
+                                (saved)="onRefundSaved()"
+                                (canceled)="cancelRefundForm()">
+                              </app-refund>
+                            } @else {
+                              <app-swipe-delete-row
+                                [disabled]="!canManageRefunds() || isWideScreen"
+                                actionIcon="trash"
+                                (actionTriggered)="swipeDeleteRefund(expense, refund)">
+                                <div class="d-flex align-items-center mb-2 refund-row" data-testid="expense-refund-row">
+                                  <div class="flex-grow-1">
+                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                      <span class="refund-kind">
+                                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                        {{ 'RefundKind' | translate }}
+                                      </span>
+                                      <span class="fw-normal refund-name">{{ refund.name }}</span>
+                                    </div>
+
+                                    <p class="text-muted fs-6 mb-1">
+                                      <span class="me-3 refund-date">
+                                        <i class="bi bi-calendar me-1" aria-hidden="true"></i>
+                                        {{ refund.date | date: 'shortDate' : undefined : currentLanguage }}
+                                      </span>
+                                      <span class="text-nowrap refund-amount privacy-sensitive-value credit-amount">
+                                        +{{ refund.amount | currencyFormat }}
+                                      </span>
+                                    </p>
+                                  </div>
+
+                                  @if (canManageRefunds()) {
+                                    <div class="btn-group btn-group-sm">
+                                      <button
+                                        name="edit-refund"
+                                        class="btn btn-outline-secondary"
+                                        data-testid="edit-refund-button"
+                                        [attr.aria-label]="'ButtonEditRefund' | translate"
+                                        [title]="'ButtonEditRefund' | translate"
+                                        (click)="startEditRefund(expense, refund)">
+                                        <i class="bi bi-pencil-square"></i>
+                                      </button>
+                                      @if (isWideScreen) {
+                                        <button
+                                          type="button"
+                                          name="delete-refund"
+                                          class="btn btn-outline-danger"
+                                          data-testid="delete-refund-button"
+                                          [attr.aria-label]="'ButtonDelete' | translate"
+                                          [title]="'ButtonDelete' | translate"
+                                          (click)="swipeDeleteRefund(expense, refund)">
+                                          <i class="bi bi-trash"></i>
+                                        </button>
+                                      }
+                                    </div>
+                                  }
+                                </div>
+                              </app-swipe-delete-row>
+                            }
+                          }
+
+                          @if (isCreatingRefund(expense)) {
+                            <app-refund
+                              [projectId]="projectId"
+                              [categoryId]="categoryId"
+                              [expenseId]="expense.id"
+                              [expense]="expense"
+                              [inlineMode]="true"
+                              (saved)="onRefundSaved()"
+                              (canceled)="cancelRefundForm()">
+                            </app-refund>
+                          }
+
+                          @if (canManageRefunds() && !isCreatingRefund(expense)) {
+                            <div class="mt-2">
+                              <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                [attr.data-testid]="'expense-refund-add-' + expense.id"
+                                (click)="startCreateRefund(expense)">
+                                <i class="bi bi-plus me-1"></i>
+                                {{ 'ButtonAddRefund' | translate }}
+                              </button>
+                            </div>
+                          }
                         </div>
                       }
-                      </div>
                     }
                   </div>
                 }
