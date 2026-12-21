@@ -9,6 +9,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-21
+
 ### Changed
 
 - **Expenses (#1175):** each expense item now shows its net amount with a compact refund summary; refund rows stay collapsed until that summary is opened. Items without refunds no longer reserve space for an empty hint, direct refunds use the same summary, and the item timeline continues through expanded refund rows.
