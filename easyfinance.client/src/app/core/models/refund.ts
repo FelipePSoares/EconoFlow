@@ -3,4 +3,5 @@ export class Refund {
   name!: string;
   date!: Date;
   amount!: number;
+  expenseItemId?: string | null;
 }

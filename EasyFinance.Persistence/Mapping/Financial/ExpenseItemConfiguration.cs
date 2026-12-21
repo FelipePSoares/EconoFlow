@@ -39,6 +39,8 @@ namespace EasyFinance.Persistence.Mapping.Financial
             builder.HasMany(p => p.Items)
                 .WithOne()
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Navigation(p => p.Refunds).AutoInclude();
         }
     }
 }

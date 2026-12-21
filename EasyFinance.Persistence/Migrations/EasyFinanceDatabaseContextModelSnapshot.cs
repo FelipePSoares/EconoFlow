@@ -642,6 +642,9 @@ namespace EasyFinance.Persistence.Migrations
                     b.Property<Guid>("ExpenseId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ExpenseItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -655,11 +658,18 @@ namespace EasyFinance.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<bool>("WasDeletedWithItem")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedById");
 
                     b.HasIndex("ExpenseId");
+
+                    b.HasIndex("ExpenseItemId");
 
                     b.ToTable("Refunds", (string)null);
                 });
@@ -1182,6 +1192,11 @@ namespace EasyFinance.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("EasyFinance.Domain.Financial.ExpenseItem", null)
+                        .WithMany("Refunds")
+                        .HasForeignKey("ExpenseItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CreatedBy");
                 });
 
@@ -1322,6 +1337,8 @@ namespace EasyFinance.Persistence.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("Items");
+
+                    b.Navigation("Refunds");
                 });
 
             modelBuilder.Entity("EasyFinance.Domain.Financial.Income", b =>

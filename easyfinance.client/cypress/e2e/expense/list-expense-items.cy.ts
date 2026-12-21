@@ -90,16 +90,23 @@ describe('EconoFlow - expense item list Tests', () => {
 
         const itemDates = itemDays().map(day => dayOfMonth(thisMonth, day));
 
+        // This spec is about editing two existing items. Clear the expense's carried-over
+        // value first so adding them does not also create the generated carry-over item.
         cy.request('PATCH', `/api/Projects/${projectId}/Categories/${categoryId}/Expenses/${expenseId}`, [
-          {
-            op: 'add',
-            path: '/items',
-            value: [
-              { name: 'First item', date: itemDates[0], amount: 100 },
-              { name: 'Second item', date: itemDates[1], amount: 200 }
-            ]
-          }
-        ]).then(({ status, body }) => {
+          { op: 'replace', path: '/amount', value: 0 }
+        ]).then(({ status }) => {
+          expect(status, 'clearing the expense amount before adding items').to.equal(200);
+          return cy.request('PATCH', `/api/Projects/${projectId}/Categories/${categoryId}/Expenses/${expenseId}`, [
+            {
+              op: 'add',
+              path: '/items',
+              value: [
+                { name: 'First item', date: itemDates[0], amount: 100 },
+                { name: 'Second item', date: itemDates[1], amount: 200 }
+              ]
+            }
+          ]);
+        }).then(({ status, body }) => {
           expect(status, 'adding the expense items').to.equal(200);
 
           itemIds = (body.items as { id: string }[]).map(item => item.id);

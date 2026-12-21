@@ -47,6 +47,12 @@ namespace EasyFinance.Common.Tests.Financial
             return this;
         }
 
+        public RefundBuilder AddExpenseItemId(Guid? expenseItemId)
+        {
+            this.entity.SetExpenseItemId(expenseItemId);
+            return this;
+        }
+
         public RefundBuilder SetDeleted()
         {
             this.entity.SetDeleted();

@@ -52,15 +52,33 @@ namespace EasyFinance.Application.Features.RefundService
                 return AppResponse<RefundResponseDTO>.Error(expenseResponse.Messages);
 
             var expense = expenseResponse.Data;
-            var refund = refundDto.FromDTO(expenseId);
-            refund.SetCreatedBy(user);
+            var activeItems = expense.Items.Where(i => !i.IsDeleted).ToList();
+            var targetItem = ResolveTargetItem(activeItems, refundDto.ExpenseItemId);
+            if (targetItem.Failed)
+                return AppResponse<RefundResponseDTO>.Error(targetItem.Messages);
 
-            var validation = ValidateRefund(refund, expense);
+            if (!refundDto.ExpenseItemId.HasValue && expense.HasActiveItems)
+                return AppResponse<RefundResponseDTO>.Error(code: nameof(Refund.ExpenseItemId), description: ValidationMessages.RefundRequiresExpenseItem);
+
+            var refund = refundDto.FromDTO(expenseId, targetItem.Data?.Id);
+            var creator = expense.CreatedBy != null && expense.CreatedBy.Id == user.Id
+                ? expense.CreatedBy
+                : user;
+            refund.SetCreatedBy(creator);
+
+            var validation = ValidateRefund(refund, expense.Date);
             if (validation.Failed)
                 return AppResponse<RefundResponseDTO>.Error(validation.Messages);
 
-            if (expense.RefundedAmount + refund.Amount > expense.Amount)
+            if (targetItem.Data != null)
+            {
+                if (targetItem.Data.RefundedAmount + refund.Amount > targetItem.Data.Amount)
+                    return AppResponse<RefundResponseDTO>.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseItemAmount);
+            }
+            else if (expense.RefundedAmount + refund.Amount > expense.Amount)
+            {
                 return AppResponse<RefundResponseDTO>.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseAmount);
+            }
 
             expense.AddRefund(refund);
             var savedRefund = unitOfWork.RefundRepository.InsertOrUpdate(refund);
@@ -89,17 +107,41 @@ namespace EasyFinance.Application.Features.RefundService
             if (refund == null)
                 return AppResponse<RefundResponseDTO>.Error(code: nameof(refundId), description: ValidationMessages.RefundNotFound);
 
+            var targetItem = ResolveTargetItem(expense.Items.Where(i => !i.IsDeleted).ToList(), refund.ExpenseItemId);
+            if (targetItem.Failed)
+                return AppResponse<RefundResponseDTO>.Error(targetItem.Messages);
+
+            var originalName = refund.Name;
+            var originalDate = refund.Date;
+            var originalAmount = refund.Amount;
             var dto = refund.ToRequestDTO();
             refundDto.ApplyTo(dto);
             dto.FromDTO(refund);
 
-            var validation = ValidateRefund(refund, expense);
+            var validation = ValidateRefund(refund, expense.Date);
             if (validation.Failed)
+            {
+                RestoreValues(refund, originalName, originalDate, originalAmount);
                 return AppResponse<RefundResponseDTO>.Error(validation.Messages);
+            }
 
-            var otherRefundedAmount = expense.Refunds.Where(r => !r.IsDeleted && r.Id != refund.Id).Sum(r => r.Amount);
-            if (otherRefundedAmount + refund.Amount > expense.Amount)
+            if (targetItem.Data != null)
+            {
+                var otherItemRefundedAmount = targetItem.Data.Refunds
+                    .Where(r => !r.IsDeleted && r.Id != refund.Id)
+                    .Sum(r => r.Amount);
+
+                if (otherItemRefundedAmount + refund.Amount > targetItem.Data.Amount)
+                {
+                    RestoreValues(refund, originalName, originalDate, originalAmount);
+                    return AppResponse<RefundResponseDTO>.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseItemAmount);
+                }
+            }
+            else if (expense.Refunds.Where(r => !r.IsDeleted && r.ExpenseItemId == null && r.Id != refund.Id).Sum(r => r.Amount) + refund.Amount > expense.Amount)
+            {
+                RestoreValues(refund, originalName, originalDate, originalAmount);
                 return AppResponse<RefundResponseDTO>.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseAmount);
+            }
 
             var savedRefund = unitOfWork.RefundRepository.InsertOrUpdate(refund);
             if (savedRefund.Failed)
@@ -150,13 +192,36 @@ namespace EasyFinance.Application.Features.RefundService
             if (!refund.IsDeleted)
                 return AppResponse.Success();
 
-            var validation = ValidateRefund(refund, expense);
-            if (validation.Failed)
-                return AppResponse.Error(validation.Messages);
+            if (refund.ExpenseItemId.HasValue)
+            {
+                var targetItem = ResolveTargetItem(expense.Items.Where(i => !i.IsDeleted).ToList(), refund.ExpenseItemId);
+                if (targetItem.Failed || targetItem.Data == null)
+                    return AppResponse.Error(targetItem.Messages);
 
-            var otherRefundedAmount = expense.Refunds.Where(r => !r.IsDeleted && r.Id != refund.Id).Sum(r => r.Amount);
-            if (otherRefundedAmount + refund.Amount > expense.Amount)
-                return AppResponse.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseAmount);
+                var validationForItem = ValidateRefund(refund, expense.Date);
+                if (validationForItem.Failed)
+                    return AppResponse.Error(validationForItem.Messages);
+
+                var otherItemRefundedAmount = targetItem.Data.Refunds
+                    .Where(r => !r.IsDeleted && r.Id != refund.Id)
+                    .Sum(r => r.Amount);
+
+                if (otherItemRefundedAmount + refund.Amount > targetItem.Data.Amount)
+                    return AppResponse.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseItemAmount);
+            }
+            else
+            {
+                if (expense.HasActiveItems)
+                    return AppResponse.Error(code: nameof(Refund.ExpenseItemId), description: ValidationMessages.RefundRequiresExpenseItem);
+
+                var validation = ValidateRefund(refund, expense.Date);
+                if (validation.Failed)
+                    return AppResponse.Error(validation.Messages);
+
+                var otherRefundedAmount = expense.Refunds.Where(r => !r.IsDeleted && r.ExpenseItemId == null && r.Id != refund.Id).Sum(r => r.Amount);
+                if (otherRefundedAmount + refund.Amount > expense.Amount)
+                    return AppResponse.Error(code: nameof(Refund.Amount), description: ValidationMessages.RefundExceedsExpenseAmount);
+            }
 
             refund.SetRestored();
             var savedRefund = unitOfWork.RefundRepository.InsertOrUpdate(refund);
@@ -238,8 +303,11 @@ namespace EasyFinance.Application.Features.RefundService
             var expense = await query
                 .IgnoreQueryFilters()
                 .Include(e => e.Items.Where(i => !i.IsDeleted))
+                    .ThenInclude(i => i.Refunds)
+                .Include(e => e.Items.Where(i => !i.IsDeleted))
+                    .ThenInclude(i => i.Items.Where(child => !child.IsDeleted))
                 .Include(e => e.Refunds)
-                    .ThenInclude(r => r.CreatedBy)
+                .Include(e => e.CreatedBy)
                 .FirstOrDefaultAsync(e => e.Id == expenseId && !e.IsDeleted);
 
             if (expense == null)
@@ -248,14 +316,36 @@ namespace EasyFinance.Application.Features.RefundService
             return AppResponse<Expense>.Success(expense);
         }
 
-        private static AppResponse ValidateRefund(Refund refund, Expense expense)
+        private static AppResponse<ExpenseItem> ResolveTargetItem(ICollection<ExpenseItem> activeItems, Guid? expenseItemId)
+        {
+            if (!expenseItemId.HasValue)
+                return AppResponse<ExpenseItem>.Success(null);
+
+            var targetItem = activeItems.FirstOrDefault(i => i.Id == expenseItemId.Value);
+            if (targetItem == null)
+                return AppResponse<ExpenseItem>.Error(code: nameof(Refund.ExpenseItemId), description: ValidationMessages.RefundTargetItemNotFound);
+
+            if (targetItem.Items.Any(i => !i.IsDeleted))
+                return AppResponse<ExpenseItem>.Error(code: nameof(Refund.ExpenseItemId), description: ValidationMessages.ExpenseItemRefundsRequireLeafItem);
+
+            return AppResponse<ExpenseItem>.Success(targetItem);
+        }
+
+        private static AppResponse ValidateRefund(Refund refund, DateOnly expenseDate)
         {
             var response = refund.Validate;
 
-            if (refund.Date < expense.Date)
+            if (refund.Date < expenseDate)
                 response.AddErrorMessage(nameof(Refund.Date), ValidationMessages.RefundDateBeforeExpenseDate);
 
             return response;
+        }
+
+        private static void RestoreValues(Refund refund, string name, DateOnly date, decimal amount)
+        {
+            refund.SetName(name);
+            refund.SetDate(date);
+            refund.SetAmount(amount);
         }
     }
 }

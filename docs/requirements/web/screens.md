@@ -26,7 +26,7 @@
 | Create Project          | `/projects/new`                | Project creation form                          |
 | Project Detail          | `/projects/:id`                | Dashboard: categories + incomes + plans        |
 | Category List           | `/projects/:id/categories`     | List, create, reorder, archive categories      |
-| Expense List            | `/projects/:id/categories/:cid/expenses` | List, create, edit, delete expenses and manage their refunds |
+| Expense List            | `/projects/:id/categories/:cid/expenses` | List, create, edit and delete expenses. Direct refunds are managed on expenses without items; itemised expenses show refund actions on each item |
 | Income List             | `/projects/:id/incomes`        | List, create, edit, delete incomes and manage their attachments |
 | Plan List               | `/projects/:id/plans`          | Savings plans + entries                        |
 | User Profile            | `/profile`                     | Personal details, 2FA settings                 |

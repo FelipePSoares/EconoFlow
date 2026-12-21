@@ -10,6 +10,28 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
+### Added
+
+- **Expenses (#1173):** refunds can now be recorded against individual expense items. An
+  expense with items only accepts item refunds, while an expense without items keeps
+  direct refunds. When an expense with an existing value first becomes itemised, the
+  generated item carries that value and existing refunds are attached to it.
+
+### Changed
+
+- **Expenses (#1173):** refunds follow an item when it moves to another expense. Deleting an
+  item removes its active refunds from totals with it, and restoring the item brings
+  those refunds back; refunds already deleted by the user stay deleted. The web app
+  shows refund actions and totals on each item, and all spending summaries use the
+  item-level refunded and net amounts.
+
+### Security
+
+- **Tooling (#1173):** refreshed transitive build and test dependency pins to patched
+  `parse5`, Vite and `systeminformation` releases.
+
 ## [1.1.74] - 2026-12-20
 
 ### Added

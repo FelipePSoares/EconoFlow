@@ -21,6 +21,9 @@ namespace EasyFinance.Application.Mappers
                 Name = expenseItem.Name,
                 Date = expenseItem.Date,
                 Amount = expenseItem.Amount,
+                RefundedAmount = expenseItem.RefundedAmount,
+                NetAmount = expenseItem.NetAmount,
+                Refunds = expenseItem.Refunds.Where(r => !r.IsDeleted).Select(r => r.ToDTO()).ToList(),
                 IsDeductible = expenseItem.IsDeductible,
                 Attachments = expenseItem.Attachments.ToAttachmentDTO()
             };

@@ -458,6 +458,21 @@ You will be redirect in 5 seconds ...</value>
   <data name="ExpenseAmountCantBeLessThanRefundedAmount" xml:space="preserve">
     <value>The expense amount cannot be less than the total refunded amount.</value>
   </data>
+  <data name="ExpenseItemAmountCantBeLessThanRefundedAmount" xml:space="preserve">
+    <value>The expense item amount cannot be less than its total refunded amount.</value>
+  </data>
+  <data name="RefundExceedsExpenseItemAmount" xml:space="preserve">
+    <value>The total refunded amount cannot exceed the expense item amount.</value>
+  </data>
+  <data name="RefundRequiresExpenseItem" xml:space="preserve">
+    <value>An expense with items can only have refunds on its items.</value>
+  </data>
+  <data name="RefundTargetItemNotFound" xml:space="preserve">
+    <value>The refund's expense item was not found on this expense.</value>
+  </data>
+  <data name="ExpenseItemRefundsRequireLeafItem" xml:space="preserve">
+    <value>Refunds can only be added to an expense item that has no sub-items.</value>
+  </data>
   <data name="InvoiceDateRequired" xml:space="preserve">
     <value>The invoice date is required for a company invoice.</value>
   </data>

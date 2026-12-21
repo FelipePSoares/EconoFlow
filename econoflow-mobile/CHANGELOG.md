@@ -9,6 +9,26 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
+### Added
+
+- **Expenses (#1173):** record full or partial refunds against individual expense items.
+  Expenses with items require item refunds; direct refunds remain available for
+  expenses without items. When an expense with an existing value first gets an item,
+  the generated item carries that value and existing refunds attach to it.
+
+### Changed
+
+- **Expenses (#1173):** each item now shows its own refunds and refunded/net totals. Refunds
+  follow a moved item, and deleting or restoring an item hides or restores its active
+  refunds with it. Refunds the user already deleted stay deleted.
+
+### Security
+
+- **Tooling (#1173):** moved Jest's jsdom bridge to versions that use patched
+  `parse5`, and documented the remaining build-time-only `plist` advisory.
+
 ## [1.0.4] - 2026-12-20
 
 ### Added

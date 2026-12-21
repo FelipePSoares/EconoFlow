@@ -137,9 +137,9 @@ namespace EasyFinance.Server.Tests
             var files = MigrationFiles();
 
             files.Should().HaveCount(
-                12,
+                14,
                 "two baselines (migration, Designer and model snapshot each) plus the "
-                + "three additive migrations and their Designers");
+                + "four additive migrations and their Designers");
 
             foreach (var path in files)
             {
@@ -175,7 +175,7 @@ namespace EasyFinance.Server.Tests
                 .Where(type => !type.IsAbstract && typeof(Migration).IsAssignableFrom(type))
                 .ToList();
 
-            migrations.Should().HaveCount(5);
+            migrations.Should().HaveCount(6);
 
             foreach (var migration in migrations)
             {

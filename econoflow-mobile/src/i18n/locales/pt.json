@@ -587,6 +587,7 @@
   "LabelNoRefunds": "Nenhum reembolso ainda",
   "LabelRefunded": "Reembolsado",
   "LabelRefundRemaining": "Restante reembolsável: {{amount}}",
+  "LabelRefundForItem": "Reembolso do item: {{item}}",
   "ValidationRefundAmountPositive": "Informe um valor maior que zero.",
   "ValidationRefundExceedsRemaining": "O valor não pode exceder o restante reembolsável.",
   "ValidationRefundNameMaxLength": "O nome deve ter no máximo 150 caracteres.",

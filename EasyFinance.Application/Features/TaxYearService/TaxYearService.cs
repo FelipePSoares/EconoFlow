@@ -474,7 +474,7 @@ namespace EasyFinance.Application.Features.TaxYearService
                     GroupId = group.Id,
                     Name = group.Name,
                     ExpenseCount = group.GroupExpenses.Count,
-                    TotalAmount = group.GroupExpenses.Sum(assignment => assignment.Expense?.NetAmount ?? assignment.ExpenseItem?.Amount ?? 0m)
+                    TotalAmount = group.GroupExpenses.Sum(assignment => assignment.Expense?.NetAmount ?? assignment.ExpenseItem?.NetAmount ?? 0m)
                 })
                 .ToList();
 

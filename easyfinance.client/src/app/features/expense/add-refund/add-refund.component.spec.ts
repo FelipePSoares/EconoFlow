@@ -13,6 +13,7 @@ import { formatDate } from '../../../core/utils/date';
 import { Refund } from '../../../core/models/refund';
 import { ExpenseDto } from '../models/expense-dto';
 import { RefundDto } from '../models/refund-dto';
+import { ExpenseItemDto } from '../models/expense-item-dto';
 
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -96,13 +97,14 @@ describe('AddRefundComponent', () => {
     }).compileComponents();
   });
 
-  const setup = (expense: ExpenseDto, refund: RefundDto | null = null): void => {
+  const setup = (expense: ExpenseDto, refund: RefundDto | null = null, expenseItem: ExpenseItemDto | null = null): void => {
     fixture = TestBed.createComponent(AddRefundComponent);
     component = fixture.componentInstance;
     component.projectId = 'project-1';
     component.categoryId = 'cat-1';
     component.expenseId = expense.id;
     component.expense = expense;
+    component.expenseItem = expenseItem;
     component.refund = refund;
     component.inlineMode = true;
     fixture.detectChanges();
@@ -119,6 +121,41 @@ describe('AddRefundComponent', () => {
 
     expect(component.getRemainingRefundable()).toBe(70);
     expect(fixture.nativeElement.textContent).toContain('70');
+  });
+
+  it('limits and targets the refund to the selected expense item', async () => {
+    const item = new ExpenseItemDto();
+    item.id = 'item-1';
+    item.name = 'Shirt';
+    item.date = addDays(startOfDay(new Date()), -2);
+    item.amount = 60;
+    item.refunds = [{ ...makeRefund({ amount: 20 }), expenseItemId: 'item-1' }];
+    item.refundedAmount = 20;
+    item.netAmount = 40;
+    const expense = makeExpense({ items: [item], refunds: item.refunds, refundedAmount: 20, netAmount: 80 });
+    setup(expense, null, item);
+
+    expect(component.getRemainingRefundable()).toBe(40);
+    expect(fixture.nativeElement.querySelector('[data-testid="refund-target-hint"]').textContent).toContain('Shirt');
+
+    fillValidForm();
+    component.date?.setValue(moment(addDays(item.date, -1)));
+    expect(component.date?.hasError('refundDateBeforeExpense')).toBeFalse();
+    component.date?.setValue(moment(addDays(expense.date, -1)));
+    expect(component.date?.hasError('refundDateBeforeExpense')).toBeTrue();
+    component.date?.setValue(moment(addDays(startOfDay(new Date()), -1)));
+    component.amount?.setValue(41);
+    expect(component.amount?.hasError('refundExceedsRemaining')).toBeTrue();
+    component.amount?.setValue(20);
+
+    await component.save();
+
+    expect(expenseServiceMock.addRefund).toHaveBeenCalledWith(
+      'project-1',
+      'cat-1',
+      'expense-1',
+      jasmine.objectContaining({ amount: 20, expenseItemId: 'item-1' })
+    );
   });
 
   it('validates the refund name, positive amount, remaining amount and date rules', () => {

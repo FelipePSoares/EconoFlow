@@ -55,6 +55,9 @@ function makeItem(overrides: Partial<ExpenseItemDto> = {}): ExpenseItemDto {
   dto.attachments = overrides.attachments ?? [];
   dto.temporaryAttachmentIds = overrides.temporaryAttachmentIds ?? [];
   dto.items = overrides.items ?? [];
+  dto.refunds = overrides.refunds ?? [];
+  dto.refundedAmount = overrides.refundedAmount ?? dto.refunds.reduce((sum, refund) => sum + refund.amount, 0);
+  dto.netAmount = overrides.netAmount ?? dto.amount - dto.refundedAmount;
   return dto;
 }
 
@@ -344,6 +347,27 @@ describe('ListExpensesComponent', () => {
       expect(fixture.nativeElement.querySelector('[data-testid="add-refund-action"]')).not.toBeNull();
     });
 
+    it('should move refund actions onto items when the expense is itemised', () => {
+      const refund = makeRefund({ expenseItemId: 'item-1' });
+      const item = makeItem({ amount: 60, refunds: [refund], refundedAmount: 30, netAmount: 30 });
+      const expense = makeExpense({ amount: 60, items: [item], refunds: [refund], refundedAmount: 30, netAmount: 30 });
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      const byTestId = (id: string): HTMLElement | null =>
+        fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
+      expect(byTestId('expense-refunds-section')).toBeNull();
+      expect(byTestId('add-item-refund-button')).not.toBeNull();
+
+      byTestId('add-item-refund-button')?.click();
+      fixture.detectChanges();
+
+      expect(component.isCreatingRefund(expense, item)).toBeTrue();
+      expect(byTestId('refund-target-hint')?.textContent).toContain('Bread');
+    });
+
     it('should not show refund write controls to viewers', () => {
       userProjectSubject.next({
         role: 'Viewer',
@@ -582,13 +606,16 @@ describe('ListExpensesComponent', () => {
     it('should show item and refund delete buttons on wide screens', () => {
       const item = makeItem();
       const refund = makeRefund();
+      item.refunds = [refund];
+      item.refundedAmount = 30;
+      item.netAmount = -10;
       const expense = makeExpense({ items: [item], refunds: [refund], refundedAmount: 30, netAmount: 70 });
       renderExpenses(expense);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
 
       expect(query('delete-sub-expense-button')).not.toBeNull();
-      expect(query('delete-refund-button')).not.toBeNull();
+      expect(query('delete-item-refund-button')).not.toBeNull();
       expect(swipeRows().length).toBe(3);
       expect(swipeRows().every(row => row.disabled)).toBeTrue();
     });
@@ -628,13 +655,16 @@ describe('ListExpensesComponent', () => {
       });
       const item = makeItem();
       const refund = makeRefund();
+      item.refunds = [refund];
+      item.refundedAmount = 30;
+      item.netAmount = -10;
       const expense = makeExpense({ items: [item], refunds: [refund], refundedAmount: 30, netAmount: 70 });
       renderExpenses(expense);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
 
       expect(query('delete-sub-expense-button')).toBeNull();
-      expect(query('delete-refund-button')).toBeNull();
+      expect(query('delete-item-refund-button')).toBeNull();
       expect(swipeRows().length).toBe(3);
       expect(swipeRows().every(row => row.disabled)).toBeFalse();
     });
@@ -643,6 +673,9 @@ describe('ListExpensesComponent', () => {
       component.isArchived = true;
       const item = makeItem();
       const refund = makeRefund();
+      item.refunds = [refund];
+      item.refundedAmount = 30;
+      item.netAmount = -10;
       const expense = makeExpense({ items: [item], refunds: [refund], refundedAmount: 30, netAmount: 70 });
       renderExpenses(expense);
       component.toggleExpand(expense.id);
@@ -650,7 +683,7 @@ describe('ListExpensesComponent', () => {
 
       expect(query('delete-expense-button')).toBeNull();
       expect(query('delete-sub-expense-button')).toBeNull();
-      expect(query('delete-refund-button')).toBeNull();
+      expect(query('delete-item-refund-button')).toBeNull();
       expect(swipeRows().every(row => row.disabled)).toBeTrue();
     });
   });

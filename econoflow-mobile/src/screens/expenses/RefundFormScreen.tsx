@@ -32,6 +32,8 @@ export const RefundFormScreen: React.FC<Props> = ({ route, navigation }) => {
     categoryId,
     month,
     expenseId,
+    expenseItemId,
+    expenseItemName,
     expenseAmount,
     refundedAmount,
     expenseDate,
@@ -138,7 +140,10 @@ export const RefundFormScreen: React.FC<Props> = ({ route, navigation }) => {
         },
       });
     } else {
-      createRefund.mutate(parsed, {
+      createRefund.mutate({
+        ...parsed,
+        ...(expenseItemId ? { expenseItemId } : {})
+      }, {
         onSuccess: () => navigation.goBack(),
         onError: (error) => {
           captureError(error, { screen: 'RefundFormScreen', action: 'createRefund' });
@@ -157,6 +162,11 @@ export const RefundFormScreen: React.FC<Props> = ({ route, navigation }) => {
         message={apiError}
         onDismiss={() => setApiError(undefined)}
       />
+      {expenseItemName && (
+        <Text testID="refund-target-hint" style={[styles.targetHint, { color: colors.onSurfaceVariant }]}>
+          {t('LabelRefundForItem', { item: expenseItemName })}
+        </Text>
+      )}
       <Text variant="headlineSmall" style={[styles.title, { color: colors.onSurface }]}>
         {isEdit ? (t('LabelEditRefund') ?? 'Edit refund') : (t('LabelAddRefund') ?? 'Add refund')}
       </Text>
@@ -261,6 +271,7 @@ export const RefundFormScreen: React.FC<Props> = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 24, gap: 4 },
   title: { marginBottom: 8, fontWeight: 'bold' },
+  targetHint: { marginBottom: 4, fontSize: 13, fontWeight: '600' },
   hint: { marginBottom: 16, fontSize: 13 },
   input: { marginBottom: 4 },
   button: { marginTop: 16 },

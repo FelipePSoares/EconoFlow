@@ -2,6 +2,7 @@ import { ExpenseItem } from "src/app/core/models/expense-item";
 import { toLocalDate } from "src/app/core/utils/date";
 import { ExpenseAttachmentDto } from "./expense-attachment-dto";
 import { AttachmentType } from "src/app/core/enums/attachment-type";
+import { RefundDto } from "./refund-dto";
 
 export class ExpenseItemDto {
   id!: string;
@@ -12,6 +13,9 @@ export class ExpenseItemDto {
   attachments!: ExpenseAttachmentDto[];
   temporaryAttachmentIds!: string[];
   items!: ExpenseItemDto[];
+  refunds?: RefundDto[];
+  refundedAmount?: number;
+  netAmount?: number;
 
   static fromExpenseItem(expenseItem: ExpenseItem): ExpenseItemDto {
     const dto = new ExpenseItemDto();
@@ -23,6 +27,10 @@ export class ExpenseItemDto {
     dto.attachments = (expenseItem.attachments ?? []).map(attachment => ExpenseAttachmentDto.fromExpenseAttachment(attachment));
     dto.temporaryAttachmentIds = expenseItem.temporaryAttachmentIds ?? [];
     dto.items = (expenseItem.items ?? []).map(ei => ExpenseItemDto.fromExpenseItem(ei));
+    dto.refunds = RefundDto.fromRefunds(expenseItem.refunds ?? []);
+    dto.refundedAmount = expenseItem.refundedAmount
+      ?? dto.refunds.reduce((sum, refund) => sum + Number(refund.amount || 0), 0);
+    dto.netAmount = expenseItem.netAmount ?? dto.amount - dto.refundedAmount;
     return dto;
   }
 

@@ -16,6 +16,10 @@ namespace EasyFinance.Persistence.Mapping.Financial
                 .IsRequired()
                 .HasDefaultValue(false);
 
+            builder.Property(p => p.WasDeletedWithItem)
+                .IsRequired()
+                .HasDefaultValue(false);
+
             builder.Property(p => p.Name)
                 .HasMaxLength(150)
                 .IsRequired();
@@ -35,6 +39,12 @@ namespace EasyFinance.Persistence.Mapping.Financial
                 .WithMany();
 
             builder.HasIndex(p => p.ExpenseId);
+            builder.HasIndex(p => p.ExpenseItemId);
+
+            builder.HasOne<ExpenseItem>()
+                .WithMany(item => item.Refunds)
+                .HasForeignKey(p => p.ExpenseItemId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             // Refund attachments are out of scope for v1.
             builder.Ignore(p => p.Attachments);

@@ -44,6 +44,9 @@ namespace EasyFinance.Persistence.Mapping.Financial
                 .WithOne()
                 .HasForeignKey(r => r.ExpenseId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Navigation(p => p.Items).AutoInclude();
+            builder.Navigation(p => p.Refunds).AutoInclude();
         }
     }
 }

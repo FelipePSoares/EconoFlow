@@ -63,7 +63,7 @@
                                 (click)="startMoveExpense(expense)">
                                 <i class="bi bi-arrow-left-right"></i>
                               </button>
-                              @if (canManageRefunds()) {
+                              @if (canManageRefunds() && (!expense.items || expense.items.length === 0)) {
                                 <button
                                   name="refund"
                                   class="btn btn-outline-secondary"
@@ -172,6 +172,13 @@
                                   </span>
                                 }
 
+                                @if (hasItemRefunds(subExpense)) {
+                                  <span class="expense-flag expense-flag-refund" data-testid="item-refunded-flag">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i>
+                                    {{ 'RefundedSummary' | translate: { refunded: formatCurrency(subExpense.refundedAmount ?? 0), net: formatCurrency(subExpense.netAmount ?? subExpense.amount) } }}
+                                  </span>
+                                }
+
                                 @if (hasDeductibleProofItem(subExpense)) {
                                   @if (getDeductibleProofItemDownloadUrl(expense, subExpense); as proofItemDownloadUrl) {
                                     <a class="expense-flag expense-flag-proof expense-flag-link"
@@ -233,6 +240,102 @@
                           </div>
                         </app-swipe-delete-row>
                       }
+
+                      @if (hasItemRefunds(subExpense) || canManageRefunds() || isCreatingRefund(expense, subExpense)) {
+                        <div class="refunds-section mt-2 mb-3 border-top pt-2" [attr.data-testid]="'item-refunds-section-' + subExpense.id">
+                          <h3 class="fs-6 fw-semibold mb-2">{{ 'Refunds' | translate }}</h3>
+
+                          @for (refund of subExpense.refunds; track refund.id) {
+                            @if (isEditingRefund(expense, refund, subExpense)) {
+                              <app-refund
+                                [projectId]="projectId"
+                                [categoryId]="categoryId"
+                                [expenseId]="expense.id"
+                                [expense]="expense"
+                                [expenseItem]="subExpense"
+                                [refund]="refund"
+                                [inlineMode]="true"
+                                (saved)="onRefundSaved()"
+                                (canceled)="cancelRefundForm()">
+                              </app-refund>
+                            } @else {
+                              <app-swipe-delete-row
+                                [disabled]="!canManageRefunds() || isWideScreen"
+                                actionIcon="trash"
+                                (actionTriggered)="swipeDeleteRefund(expense, refund)">
+                                <div class="d-flex align-items-center mb-2 refund-row" data-testid="item-refund-row">
+                                  <div class="flex-grow-1">
+                                    <span class="fw-normal refund-name">{{ refund.name }}</span>
+
+                                    <p class="text-muted fs-6 mb-1">
+                                      <span class="me-3 refund-date">
+                                        <i class="bi bi-calendar me-1"></i>
+                                        {{ refund.date | date: 'shortDate' : undefined : currentLanguage }}
+                                      </span>
+                                      <span class="text-nowrap refund-amount privacy-sensitive-value">
+                                        <i class="bi bi-cash-coin me-1"></i>
+                                        {{ refund.amount | currencyFormat }}
+                                      </span>
+                                    </p>
+                                  </div>
+
+                                  @if (canManageRefunds()) {
+                                    <div class="btn-group btn-group-sm">
+                                      <button
+                                        name="edit-refund"
+                                        class="btn btn-outline-secondary"
+                                        data-testid="edit-item-refund-button"
+                                        [attr.aria-label]="'ButtonEditRefund' | translate"
+                                        [title]="'ButtonEditRefund' | translate"
+                                        (click)="startEditRefund(expense, refund, subExpense)">
+                                        <i class="bi bi-pencil-square"></i>
+                                      </button>
+                                      @if (isWideScreen) {
+                                        <button
+                                          type="button"
+                                          name="delete-refund"
+                                          class="btn btn-outline-danger"
+                                          data-testid="delete-item-refund-button"
+                                          [attr.aria-label]="'ButtonDelete' | translate"
+                                          [title]="'ButtonDelete' | translate"
+                                          (click)="swipeDeleteRefund(expense, refund)">
+                                          <i class="bi bi-trash"></i>
+                                        </button>
+                                      }
+                                    </div>
+                                  }
+                                </div>
+                              </app-swipe-delete-row>
+                            }
+                          }
+
+                          @if (isCreatingRefund(expense, subExpense)) {
+                            <app-refund
+                              [projectId]="projectId"
+                              [categoryId]="categoryId"
+                              [expenseId]="expense.id"
+                              [expense]="expense"
+                              [expenseItem]="subExpense"
+                              [inlineMode]="true"
+                              (saved)="onRefundSaved()"
+                              (canceled)="cancelRefundForm()">
+                            </app-refund>
+                          }
+
+                          @if (canManageRefunds() && !isCreatingRefund(expense, subExpense)) {
+                            <div class="mt-2">
+                              <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                data-testid="add-item-refund-button"
+                                (click)="startCreateRefund(expense, subExpense)">
+                                <i class="bi bi-plus me-1"></i>
+                                {{ 'ButtonAddRefund' | translate }}
+                              </button>
+                            </div>
+                          }
+                        </div>
+                      }
                     }
 
                     @if (isCreatingSubExpense(expense)) {
@@ -255,7 +358,7 @@
                       </div>
                     }
 
-                    @if (hasRefunds(expense) || canManageRefunds() || isCreatingRefund(expense)) {
+                    @if ((!expense.items || expense.items.length === 0) && (hasRefunds(expense) || canManageRefunds() || isCreatingRefund(expense))) {
                       <div class="refunds-section mt-3 border-top pt-2" data-testid="expense-refunds-section">
                       <h3 class="fs-6 fw-semibold mb-2">{{ 'Refunds' | translate }}</h3>
 

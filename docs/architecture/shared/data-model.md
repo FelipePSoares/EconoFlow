@@ -20,7 +20,8 @@ Project
   ├── Category (many, ordered)
   │     └── Expense (many)
   │           ├── ExpenseItem (many)
-  │           ├── Refund (many)
+  │           │   └── Refund (zero or more, item-owned)
+  │           ├── Refund (many, direct only while the expense has no items)
   │           └── Attachment (many)
   ├── Income (many)
   │     └── Attachment (many)
@@ -42,7 +43,7 @@ The main aggregates and the rules worth knowing before opening their classes:
 | `Category` | Financial | Groups Expenses; has `DisplayOrder` and static factory for default categories |
 | `Expense` | Financial | Extends `BaseExpense`; has `Budget`, optional `Items`, `IsDeductible` |
 | `ExpenseItem` | Financial | Sub-record of an Expense; same validation rules |
-| `Refund` | Financial | Child of an Expense; soft-delete; `Expense.RefundedAmount`/`NetAmount` reduce spending and are netted in the expense's period |
+| `Refund` | Financial | Child of an Expense; optionally owned by an item. An item refund's expense is its item's current expense. Soft-delete has a recorded origin for item cascades; refunded/net totals roll up from the target and are netted in the expense's period |
 | `Income` | Financial | Project-level (not category-level); no future-dated amounts; `IsPaid` defaults true (existing incomes paid); unpaid company invoices carry optional `ClientName`/`DueDate`, a required `InvoiceDate`, no received date (`Date` is the default sentinel) until `MarkAsPaid()` records the backend date — see [company-projects contract](../backend/company-projects-contract.md) |
 | `Attachment` | Financial | Lifecycle: Temporary → attached to Expense/ExpenseItem/Income |
 | `Plan` | FinancialProject | Savings goal; balance updated through `PlanEntry` records |
@@ -67,9 +68,9 @@ Every entity includes:
 | UserProject    | Email max 256 chars. ExpiryDate = SentAt + 7 days. Role must be Viewer/Manager/Admin.       |
 | Project        | Name max 150 chars. PreferredCurrency must be a valid ISO 4217 code.                        |
 | Category       | Name max 150 chars. DisplayOrder ≥ 0.                                                       |
-| Expense        | Name max 150 chars. Budget ≥ 0. Amount ≥ 0. Future date with Amount > 0 → rejected. Total refunds ≤ Amount. |
-| ExpenseItem    | Same as Expense.                                                                             |
-| Refund         | Name required, max 150 chars. Amount > 0. Date on/after the expense date and not in the future. Total refunds ≤ expense Amount. |
+| Expense        | Name max 150 chars. Budget ≥ 0. Amount ≥ 0. Future date with Amount > 0 → rejected. Direct refunds are valid only without active items. Direct refunds ≤ Amount; with items, refunded total is the sum of item totals. |
+| ExpenseItem    | Same as Expense. Only leaf items can own refunds; its refunds ≤ its Amount.                     |
+| Refund         | Name required, max 150 chars. Amount > 0. Optional item owner. Date on/after the owning expense date and not in the future. An item refund's total ≤ that item's Amount. |
 | Income         | Name max 150 chars. Future date (> tomorrow) with Amount > 0 → rejected.                   |
 | Plan           | Name max 150 chars. TargetAmount ≥ 0.                                                       |
 | PlanEntry      | AmountSigned ≠ 0. Date must not be in the future (> tomorrow).                              |

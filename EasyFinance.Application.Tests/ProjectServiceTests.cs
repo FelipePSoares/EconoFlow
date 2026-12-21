@@ -123,7 +123,7 @@ namespace EasyFinance.Application.Tests
             var refundService = scope.ServiceProvider.GetRequiredService<IRefundService>();
             var seeded = await this.SeedExpenseAsync(0m, itemised: true);
             (await refundService.CreateAsync(this.user1, seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId,
-                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 30m })).Succeeded.Should().BeTrue();
+                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 30m, ExpenseItemId = seeded.ItemIds[0] })).Succeeded.Should().BeTrue();
 
             var result = await projectService.GetLatestAsync(this.project1.Id, 50);
 
@@ -166,7 +166,7 @@ namespace EasyFinance.Application.Tests
 
             (await itemService.DeleteAsync(seeded.ItemIds[1])).Succeeded.Should().BeTrue();
             (await refundService.CreateAsync(this.user1, seeded.ProjectId, seeded.CategoryId, seeded.ExpenseId,
-                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 20m })).Succeeded.Should().BeTrue();
+                new RefundRequestDTO { Name = "Refund", Date = SystemClock.TodayDate, Amount = 20m, ExpenseItemId = seeded.ItemIds[0] })).Succeeded.Should().BeTrue();
 
             var after = await projectService.GetOverviewSummaryAsync(this.project1.Id, from, to, 20);
 

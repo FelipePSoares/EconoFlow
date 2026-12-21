@@ -493,6 +493,7 @@
   "FieldRefundName": "Nome do Reembolso",
   "PlaceholderRefundName": "Ex.: Item devolvido, Reembolso de garantia",
   "RefundRemainingAmount": "Restante reembolsável",
+  "RefundTargetItem": "Reembolso do item",
   "RefundedSummary": "Reembolsado {{refunded}} · Líquido {{net}}",
   "ExpenseRefundedAmount": "Valor reembolsado",
   "RefundExceedsRemainingAmount": "O valor do reembolso não pode exceder o valor restante reembolsável.",
