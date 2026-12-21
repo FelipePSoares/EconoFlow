@@ -89,16 +89,17 @@ describe('EconoFlow - global add modal tests', () => {
 
     cy.get(openPanelSelector, { timeout: 10000 }).should('be.visible');
 
-    cy.get(`${openPanelSelector} mat-option`)
-      .should('have.length.greaterThan', 0);
-
-    if (optionText) {
+      if (optionText) {
       // The option label is the expense NAME, and names repeat inside a month (the month
       // dataset has one "Housing", one "Rent" per month, and so on). `cy.contains` resolves
       // to "Too many elements found" because it requires a single match; take the first
       // option whose text is the wanted label instead.
-      cy.get(`${openPanelSelector} mat-option`)
+      // Keep the filter in the retried query chain: a month/date reload can briefly
+      // replace the options after the panel first renders, and the old separate
+      // length assertion let the next command run against the detached list.
+      cy.get(`${openPanelSelector} mat-option`, { timeout: 10000 })
         .filter((_, option) => (option.textContent ?? '').trim() === optionText)
+        .should('have.length.greaterThan', 0)
         .first()
         .click({ force: true });
       cy.get(dialogSelector).find(selectLocator).should('contain', optionText);
