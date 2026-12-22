@@ -10,6 +10,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-22
+
+### Fixed
+
+- **Security (#1177):** removed the invalid bare `/api/csp-report` source from the CSP `connect-src` directive. Same-origin reporting remains allowed by `'self'`, without the browser dropping an invalid source expression.
+
 ## [1.2.1] - 2026-12-21
 
 ### Changed
