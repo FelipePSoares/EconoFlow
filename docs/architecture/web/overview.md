@@ -95,3 +95,7 @@ and by the Cypress suite, the Angular dev-server proxy
 `Referrer-Policy`. The dev-server policy differs only where the toolchain requires it
 (`'unsafe-eval'` for the JIT compiler, `ws:` for hot reload); the directives that must
 match are asserted by `SecurityPolicyOptionsFactoryTests.DevServer_ShouldServeTheSameCspAsProduction`.
+
+CSP source expressions must be scheme or host sources; a bare path such as `/api/csp-report` is
+invalid and is ignored by browsers. Same-origin report and API endpoints are already allowed by
+`'self'`, so do not add path-only entries to `connect-src` or any other directive.
