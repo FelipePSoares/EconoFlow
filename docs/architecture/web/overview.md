@@ -45,6 +45,11 @@ main.ts
    - If refresh fails: `clearAuth()` + navigate to `/login`.
 4. On `403 Forbidden`: navigate to `/login`.
 
+Client API calls must use the `/api/...` prefix. Production serves the Angular shell for
+unprefixed paths, so an unprefixed API request can return `index.html` instead of JSON.
+The web-push client therefore calls `/api/push/public-key`, `/api/push/subscribe` and
+`/api/push/unsubscribe`, while the `/service-worker.js` asset remains outside the API.
+
 ## Route structure
 
 ```

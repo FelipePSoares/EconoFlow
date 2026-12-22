@@ -94,7 +94,7 @@ export class WebPushService {
         return;
       }
 
-      await firstValueFrom(this.http.post('/push/subscribe', payload));
+      await firstValueFrom(this.http.post('/api/push/subscribe', payload));
       this.markSubscriptionAsSynced(user.id, payloadFingerprint);
 
       if (!existingSubscription)
@@ -132,7 +132,7 @@ export class WebPushService {
     if (this.vapidPublicKey)
       return this.vapidPublicKey;
 
-    const response = await firstValueFrom(this.http.get<WebPushPublicKeyResponse>('/push/public-key'));
+    const response = await firstValueFrom(this.http.get<WebPushPublicKeyResponse>('/api/push/public-key'));
     const publicKey = response?.publicKey?.trim();
 
     if (!publicKey)
@@ -319,7 +319,7 @@ export class WebPushService {
     }
 
     try {
-      await firstValueFrom(this.http.delete('/push/unsubscribe', {
+      await firstValueFrom(this.http.delete('/api/push/unsubscribe', {
         body: {
           endpoint: subscription.endpoint
         }

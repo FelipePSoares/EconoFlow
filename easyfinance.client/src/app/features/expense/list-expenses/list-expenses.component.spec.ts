@@ -468,6 +468,8 @@ describe('ListExpensesComponent', () => {
       expect(byTestId('item-refund-add-item-1')).not.toBeNull();
       expect(byTestId('item-refunds-section-item-1')).toBeNull();
       expect(byTestId('item-refunds-empty-item-1')).toBeNull();
+      expect(byTestId('item-refund-add-item-1')?.classList.contains('refund-add-link')).toBeTrue();
+      expect(byTestId('item-refund-add-item-1')?.classList.contains('btn-outline-primary')).toBeFalse();
 
       byTestId('item-refund-add-item-1')?.click();
       fixture.detectChanges();
@@ -808,6 +810,7 @@ describe('ListExpensesComponent', () => {
       const toggle = query('item-actions-toggle-item-1');
       expect(toggle).not.toBeNull();
       expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle?.classList.contains('btn-outline-secondary')).toBeFalse();
       openItemActions();
 
       expect(query('item-actions-panel-item-1')).not.toBeNull();

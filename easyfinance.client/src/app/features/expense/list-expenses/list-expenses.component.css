@@ -160,8 +160,27 @@
 }
 
 .item-summary-actions .item-actions-toggle {
-  padding: .2rem .45rem;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--app-muted-text);
   line-height: 1.1;
+}
+
+.item-summary-actions .item-actions-toggle:hover {
+  background: var(--app-surface-alt);
+  color: var(--app-text-color);
+}
+
+.item-summary-actions .item-actions-toggle:focus-visible {
+  outline: 2px solid var(--app-brand-primary);
+  outline-offset: 2px;
 }
 
 .refund-summary-chip {
@@ -201,7 +220,9 @@
   align-items: center;
   gap: .25rem;
   padding: .1rem .15rem;
-  color: var(--app-brand-primary);
+  border: 0;
+  background: transparent;
+  color: var(--app-refund-text);
   font-size: .76rem;
   font-weight: 600;
   line-height: 1.35;
@@ -209,7 +230,7 @@
 }
 
 .refund-add-link:hover {
-  color: var(--app-brand-primary-hover);
+  color: var(--app-refund-text);
   text-decoration: underline;
 }
 
@@ -302,6 +323,7 @@
   }
 
   .item-summary-actions .item-actions-toggle {
-    padding: .18rem .35rem;
+    width: 24px;
+    height: 24px;
   }
 }

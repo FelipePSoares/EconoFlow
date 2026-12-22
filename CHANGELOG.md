@@ -10,6 +10,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-22
+
+### Fixed
+
+- **Web push (#1180):** VAPID-key lookup, subscription and unsubscription now use the `/api/push/*` routes, so authenticated production requests reach the API instead of the SPA shell.
+- **Expenses (#1179):** the refund summary actions match the approved design: a flat green Add refund link and a borderless item-actions control.
+
 ## [1.2.2] - 2026-12-22
 
 ### Fixed
