@@ -483,56 +483,166 @@ const ExpenseItemsSection: React.FC<ItemsSectionProps> = ({
   onAddRefund, onDeleteRefund, onEditRefund,
 }) => {
   const tintBg = dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.3)';
+  const { customColors } = useAppTheme();
+  const [expandedRefundKeys, setExpandedRefundKeys] = useState<Set<string>>(new Set());
   const itemCount = expense.items?.length ?? 0;
   const refunds = expense.refunds ?? [];
+  const directRefundKey = `expense:${expense.id}`;
+  const itemRefundKey = (id: string) => `item:${id}`;
+  const refundTint = customColors.income + (dark ? '18' : '12');
+  const refundBorder = customColors.income + (dark ? '3d' : '33');
+  const directRefundsOpen = expandedRefundKeys.has(directRefundKey);
+
+  const toggleRefund = (key: string) => {
+    setExpandedRefundKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const openRefund = (key: string) => {
+    setExpandedRefundKeys(prev => {
+      if (prev.has(key)) return prev;
+      return new Set(prev).add(key);
+    });
+  };
+
+  const handleAddRefund = (item: ExpenseItem | null) => {
+    openRefund(item ? itemRefundKey(item.id) : directRefundKey);
+    onAddRefund(item);
+  };
+
+  const summaryLabel = (count: number, total: number) => t(
+    count === 1 ? 'LabelRefundSummarySingle' : 'LabelRefundSummaryPlural',
+    { count, amount: `${currency} ${formatAmount(total, i18n.language)}` },
+  );
 
   return (
     <View style={[styles.itemsSection, { borderTopColor: hair, backgroundColor: tintBg }]}>
-      {expense.items?.map((item, i) => (
-        <View key={item.id}>
-          <ExpenseItemRow
-            item={item}
-            currency={currency}
-            color={color}
-            ink={ink}
-            ink2={ink2}
-            hair={hair}
-            isFirst={i === 0}
-            isLast={i === itemCount - 1}
-            showBottomBorder={!(i === itemCount - 1 && !canEdit)}
-            canEdit={canEdit}
-            onDelete={() => onDeleteItem(item.id)}
-            onEdit={() => onEditItem(item, i)}
-          />
-          {(canEdit || (item.refunds?.length ?? 0) > 0) && (
-            <View style={[styles.itemRefundsSection, { borderBottomColor: hair }]}>
-              {(item.refunds?.length ?? 0) === 0 ? (
-                <Text testID={`item-refunds-empty-${item.id}`} style={[styles.noRefundsText, { color: ink2 }]}>
-                  {t('LabelNoRefunds')}
-                </Text>
-              ) : (
-                item.refunds?.map((refund) => (
-                  <RefundRow
-                    key={refund.id}
-                    refund={refund}
-                    currency={currency}
-                    ink={ink}
-                    ink2={ink2}
-                    hair={hair}
-                    canEdit={canEdit}
-                    onEdit={() => onEditRefund(refund, item)}
-                    onDelete={() => onDeleteRefund(refund.id)}
-                  />
-                ))
-              )}
+      {expense.items?.map((item, i) => {
+        const refundsForItem = item.refunds ?? [];
+        const refundKey = itemRefundKey(item.id);
+        const refundsOpen = expandedRefundKeys.has(refundKey);
+
+        return (
+          <View key={item.id}>
+            <ExpenseItemRow
+              item={item}
+              currency={currency}
+              color={color}
+              ink={ink}
+              ink2={ink2}
+              hair={hair}
+              isFirst={i === 0}
+              isLast={i === itemCount - 1 && !(refundsForItem.length > 0 && refundsOpen)}
+              showBottomBorder={!(i === itemCount - 1 && !canEdit)}
+              canEdit={canEdit}
+              onDelete={() => onDeleteItem(item.id)}
+              onEdit={() => onEditItem(item, i)}
+              refundExpanded={refundsOpen}
+              onToggleRefunds={() => toggleRefund(refundKey)}
+              onAddRefund={() => handleAddRefund(item)}
+            />
+            {refundsForItem.length > 0 && refundsOpen && (
+              <View style={styles.itemRefundRow}>
+                <View style={styles.itemRefundRail} testID={`item-refund-rail-${item.id}`}>
+                  <View style={[styles.itemRefundRailLine, { backgroundColor: color + '55' }]} />
+                </View>
+                <View style={[styles.refundPanel, styles.itemRefundsPanel, { backgroundColor: refundTint, borderColor: refundBorder }]}>
+                  {refundsForItem.map((refund) => (
+                    <RefundRow
+                      key={refund.id}
+                      refund={refund}
+                      currency={currency}
+                      ink={ink}
+                      ink2={ink2}
+                      hair={hair}
+                      canEdit={canEdit}
+                      onEdit={() => onEditRefund(refund, item)}
+                      onDelete={() => onDeleteRefund(refund.id)}
+                    />
+                  ))}
+                  {canEdit && (
+                    <TouchableOpacity
+                      testID={`item-refund-add-${item.id}`}
+                      onPress={() => handleAddRefund(item)}
+                      style={styles.refundPanelAdd}
+                      hitSlop={6}
+                    >
+                      <MaterialCommunityIcons name="plus" size={14} color={color} />
+                      <Text style={[styles.addItemLabel, { color }]}>
+                        {t('LabelAddRefund')}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            )}
+          </View>
+        );
+      })}
+
+      {/* ── Refunds for expenses without items ───────────────────── */}
+      {itemCount === 0 && (canEdit || refunds.length > 0) && (
+        <View style={styles.directRefundsSection}>
+          {refunds.length > 0 ? (
+            <TouchableOpacity
+              testID={`expense-refund-toggle-${expense.id}`}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: directRefundsOpen }}
+              onPress={() => toggleRefund(directRefundKey)}
+              style={styles.refundSummaryChip}
+              hitSlop={6}
+            >
+              <MaterialCommunityIcons name="cash-refund" size={13} color={customColors.income} />
+              <Text style={[styles.refundSummaryChipText, { color: customColors.income }]}>
+                {summaryLabel(refunds.length, expense.refundedAmount ?? 0)}
+              </Text>
+              <MaterialCommunityIcons
+                name={directRefundsOpen ? 'chevron-up' : 'chevron-down'}
+                size={14}
+                color={customColors.income}
+              />
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              testID={`refund-add-${expense.id}`}
+              onPress={() => handleAddRefund(null)}
+              style={styles.refundAddInline}
+              hitSlop={6}
+            >
+              <MaterialCommunityIcons name="plus" size={13} color={color} />
+              <Text style={[styles.refundAddInlineText, { color }]}>
+                {t('LabelAddRefund')}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {refunds.length > 0 && directRefundsOpen && (
+            <View style={[styles.refundPanel, styles.directRefundPanel, { backgroundColor: refundTint, borderColor: refundBorder }]}>
+              {refunds.map((refund) => (
+                <RefundRow
+                  key={refund.id}
+                  refund={refund}
+                  currency={currency}
+                  ink={ink}
+                  ink2={ink2}
+                  hair={hair}
+                  canEdit={canEdit}
+                  onEdit={() => onEditRefund(refund)}
+                  onDelete={() => onDeleteRefund(refund.id)}
+                />
+              ))}
               {canEdit && (
                 <TouchableOpacity
-                  testID={`item-refund-add-${item.id}`}
-                  onPress={() => onAddRefund(item)}
-                  style={styles.addItemBtn}
+                  testID={`refund-add-${expense.id}`}
+                  onPress={() => handleAddRefund(null)}
+                  style={styles.refundPanelAdd}
                   hitSlop={6}
                 >
-                  <MaterialCommunityIcons name="cash-refund" size={15} color={color} />
+                  <MaterialCommunityIcons name="plus" size={14} color={color} />
                   <Text style={[styles.addItemLabel, { color }]}>
                     {t('LabelAddRefund')}
                   </Text>
@@ -541,7 +651,7 @@ const ExpenseItemsSection: React.FC<ItemsSectionProps> = ({
             </View>
           )}
         </View>
-      ))}
+      )}
 
       {canEdit && (
         <TouchableOpacity
@@ -554,47 +664,6 @@ const ExpenseItemsSection: React.FC<ItemsSectionProps> = ({
             {t('ButtonAddItem') ?? 'Add item'}
           </Text>
         </TouchableOpacity>
-      )}
-
-      {/* ── Refunds for expenses without items ───────────────────── */}
-      {itemCount === 0 && (
-      <View style={[styles.refundsSection, { borderTopColor: hair }]}>
-        <Text style={[styles.refundsTitle, { color: ink2 }]}>
-          {t('LabelRefunds')}
-        </Text>
-        {refunds.length === 0 ? (
-          <Text testID={`refunds-empty-${expense.id}`} style={[styles.noRefundsText, { color: ink2 }]}>
-            {t('LabelNoRefunds')}
-          </Text>
-        ) : (
-          refunds.map((refund) => (
-            <RefundRow
-              key={refund.id}
-              refund={refund}
-              currency={currency}
-              ink={ink}
-              ink2={ink2}
-              hair={hair}
-              canEdit={canEdit}
-              onEdit={() => onEditRefund(refund)}
-              onDelete={() => onDeleteRefund(refund.id)}
-            />
-          ))
-        )}
-        {canEdit && (
-          <TouchableOpacity
-            testID={`refund-add-${expense.id}`}
-            onPress={() => onAddRefund(null)}
-            style={styles.addItemBtn}
-            hitSlop={6}
-          >
-            <MaterialCommunityIcons name="cash-refund" size={15} color={color} />
-            <Text style={[styles.addItemLabel, { color }]}>
-              {t('LabelAddRefund')}
-            </Text>
-          </TouchableOpacity>
-        )}
-      </View>
       )}
     </View>
   );
@@ -625,9 +694,16 @@ const RefundRow: React.FC<RefundRowProps> = ({
       style={[styles.refundRow, { borderBottomColor: hair }]}
     >
       <View style={styles.refundInfo}>
-        <Text style={[styles.refundName, { color: ink }]} numberOfLines={1}>
-          {refund.name?.trim() || '—'}
-        </Text>
+        <View style={styles.refundNameRow}>
+          <View style={[styles.refundKindBadge, { backgroundColor: customColors.income + '1A', borderColor: customColors.income + '44' }]}>
+            <Text style={[styles.refundKindText, { color: customColors.income }]}>
+              {t('LabelRefundKind')}
+            </Text>
+          </View>
+          <Text style={[styles.refundName, { color: ink }]} numberOfLines={1}>
+            {refund.name?.trim() || '—'}
+          </Text>
+        </View>
         <Text testID={`refund-date-${refund.id}`} style={[styles.refundDate, { color: ink2 }]}>
           {dateStr}
         </Text>
@@ -676,12 +752,16 @@ interface ItemRowProps {
   isLast: boolean;
   showBottomBorder: boolean;
   canEdit: boolean;
+  refundExpanded: boolean;
+  onToggleRefunds: () => void;
+  onAddRefund: () => void;
   onDelete: () => void;
   onEdit: () => void;
 }
 
 const ExpenseItemRow: React.FC<ItemRowProps> = ({
-  item, currency, color, ink, ink2, hair, isFirst, isLast, showBottomBorder, canEdit, onDelete, onEdit,
+  item, currency, color, ink, ink2, hair, isFirst, isLast, showBottomBorder, canEdit,
+  refundExpanded, onToggleRefunds, onAddRefund, onDelete, onEdit,
 }) => {
   const { customColors, colors } = useAppTheme();
   const { t } = useTranslation();
@@ -689,6 +769,19 @@ const ExpenseItemRow: React.FC<ItemRowProps> = ({
   const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const fmt = (n: number) => formatAmount(n, i18n.language);
   const hasProof = (item.attachments?.length ?? 0) > 0;
+  const refundCount = item.refunds?.length ?? 0;
+  const refundSummary = t(
+    refundCount === 1 ? 'LabelRefundSummarySingle' : 'LabelRefundSummaryPlural',
+    { count: refundCount, amount: `${currency} ${fmt(item.refundedAmount ?? 0)}` },
+  );
+  const stopAndToggleRefunds = (event?: { stopPropagation?: () => void }) => {
+    event?.stopPropagation?.();
+    onToggleRefunds();
+  };
+  const stopAndAddRefund = (event?: { stopPropagation?: () => void }) => {
+    event?.stopPropagation?.();
+    onAddRefund();
+  };
 
   return (
     <SwipeableRow
@@ -706,7 +799,10 @@ const ExpenseItemRow: React.FC<ItemRowProps> = ({
         <View style={styles.timelineCol}>
           <View style={[styles.timelineLineTop, { backgroundColor: isFirst ? 'transparent' : color + '55' }]} />
           <View style={[styles.timelineDot, { backgroundColor: color }]} />
-          <View style={[styles.timelineLineBottom, { backgroundColor: isLast ? 'transparent' : color + '55' }]} />
+          <View
+            testID={`item-timeline-bottom-${item.id}`}
+            style={[styles.timelineLineBottom, { backgroundColor: isLast ? 'transparent' : color + '55' }]}
+          />
         </View>
 
         {/* Body */}
@@ -717,6 +813,42 @@ const ExpenseItemRow: React.FC<ItemRowProps> = ({
             </Text>
             <View style={styles.itemSubRow}>
               <Text style={[styles.itemDate, { color: ink2 }]}>{dateStr}</Text>
+              {refundCount > 0 ? (
+                <TouchableOpacity
+                  testID={`item-refund-toggle-${item.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: refundExpanded }}
+                  onPress={stopAndToggleRefunds}
+                  hitSlop={6}
+                  style={[
+                    styles.refundSummaryChip,
+                    { backgroundColor: customColors.income + '1A', borderColor: customColors.income + '44' },
+                  ]}
+                >
+                  <MaterialCommunityIcons name="cash-refund" size={12} color={customColors.income} />
+                  <Text style={[styles.refundSummaryChipText, { color: customColors.income }]}>
+                    {refundSummary}
+                  </Text>
+                  <MaterialCommunityIcons
+                    name={refundExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={14}
+                    color={customColors.income}
+                  />
+                </TouchableOpacity>
+              ) : canEdit ? (
+                <TouchableOpacity
+                  testID={`item-refund-add-${item.id}`}
+                  accessibilityRole="button"
+                  onPress={stopAndAddRefund}
+                  hitSlop={6}
+                  style={styles.refundAddInline}
+                >
+                  <MaterialCommunityIcons name="plus" size={13} color={color} />
+                  <Text style={[styles.refundAddInlineText, { color }]}>
+                    {t('LabelAddRefund')}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
               {item.isDeductible && (
                 <View style={[styles.deductBadge, { backgroundColor: colors.primary + '26' }]}>
                   <Text style={[styles.deductBadgeText, { color: colors.primary }]}>
@@ -732,23 +864,25 @@ const ExpenseItemRow: React.FC<ItemRowProps> = ({
                   </Text>
                 </View>
               )}
-              {(item.refundedAmount ?? 0) > 0 && (
-                <View
-                  testID={`item-refunded-${item.id}`}
-                  style={[styles.proofBadge, { backgroundColor: ink2 + '22' }]}
-                >
-                  <MaterialCommunityIcons name="cash-refund" size={9} color={ink2} />
-                  <Text style={[styles.proofBadgeText, { color: ink2 }]}>
-                    {t('LabelRefunded')} {currency} {fmt(item.refundedAmount ?? 0)}
-                  </Text>
-                </View>
-              )}
             </View>
           </View>
 
-          <Text style={[styles.itemAmt, { color: customColors.expense }]}>
-            −{currency} {fmt(item.netAmount ?? item.amount)}
-          </Text>
+          <View style={styles.itemAmountCol}>
+            <Text
+              testID={`item-net-amount-${item.id}`}
+              style={[styles.itemAmt, { color: customColors.expense }]}
+            >
+              −{currency} {fmt(item.netAmount ?? item.amount)}
+            </Text>
+            {refundCount > 0 && (
+              <Text
+                testID={`item-gross-amount-${item.id}`}
+                style={[styles.itemOldAmt, { color: ink2 }]}
+              >
+                {currency} {fmt(item.amount)}
+              </Text>
+            )}
+          </View>
         </View>
       </TouchableOpacity>
     </SwipeableRow>
@@ -838,30 +972,58 @@ const styles = StyleSheet.create({
   timelineLineTop:    { flex: 1, width: 2 },
   timelineDot:        { width: 8, height: 8, borderRadius: 4 },
   timelineLineBottom: { flex: 1, width: 2 },
-  itemBody:    { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingLeft: 10, paddingRight: 10, gap: 10 },
+  itemBody:    { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingLeft: 10, paddingRight: 10, gap: 8 },
   itemLeft:    { flex: 1, gap: 2 },
   itemSubRow:  { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   itemName:   { fontSize: 13.5, fontWeight: '600' },
   itemDate:   { fontSize: 11 },
+  itemAmountCol: { alignItems: 'flex-end', flexShrink: 0, gap: 1 },
   itemAmt:    { fontSize: 13.5, fontWeight: '700' },
+  itemOldAmt: { fontSize: 10, fontWeight: '500', textDecorationLine: 'line-through' },
   itemDelete: { padding: 3 },
+
+  refundSummaryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  refundSummaryChipText: { fontSize: 10, fontWeight: '600' },
+  refundAddInline: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 2 },
+  refundAddInlineText: { fontSize: 10, fontWeight: '600' },
 
   addItemBtn:   { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10, paddingLeft: 4 },
   addItemLabel: { fontSize: 13, fontWeight: '700' },
 
-  refundsSection: {
+  directRefundsSection: { marginTop: 4 },
+  itemRefundRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    marginTop: -StyleSheet.hairlineWidth,
+  },
+  itemRefundRail: { width: 16, alignItems: 'center', flexShrink: 0 },
+  itemRefundRailLine: { flex: 1, width: 2, borderRadius: 1 },
+  refundPanel: {
     marginTop: 4,
-    paddingTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginBottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
-  itemRefundsSection: {
-    marginLeft: 22,
-    paddingLeft: 12,
-    paddingBottom: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  itemRefundsPanel: { flex: 1, marginLeft: 10, marginRight: 10 },
+  directRefundPanel: { marginTop: 6 },
+  refundPanelAdd: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingLeft: 2,
   },
-  refundsTitle: { fontSize: 11, fontWeight: '700', marginBottom: 2 },
-  noRefundsText: { fontSize: 11.5, paddingVertical: 4 },
   refundRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -870,6 +1032,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   refundInfo: { flex: 1, gap: 1 },
+  refundNameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
+  refundKindBadge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1 },
+  refundKindText: { fontSize: 8, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
   refundName: { fontSize: 12.5, fontWeight: '600' },
   refundDate: { fontSize: 10.5 },
   refundAmount: { fontSize: 12.5, fontWeight: '700' },

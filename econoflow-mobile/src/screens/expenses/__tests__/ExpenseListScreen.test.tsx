@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ExpenseListScreen } from '../ExpenseListScreen';
 import type { Expense, ExpenseItem } from '../../../api/types';
 
@@ -630,7 +631,7 @@ describe('ExpenseListScreen — refunds', () => {
     expect(screen.getByTestId('expense-total')).toHaveTextContent(/15/);
   });
 
-  it('lists the refunds with name, date and amount in the expanded section', async () => {
+  it('shows a refund summary by default and lists the refunds after opening it', async () => {
     await act(async () => {
       render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
     });
@@ -639,13 +640,23 @@ describe('ExpenseListScreen — refunds', () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
     });
 
+    expect(screen.queryByTestId('refund-row-ref-1')).toBeNull();
+    const summary = screen.getByTestId('expense-refund-toggle-exp-1');
+    expect(summary).toHaveTextContent('LabelRefundSummarySingle');
+    expect(summary.props.accessibilityState?.expanded).toBe(false);
+
+    await act(async () => {
+      fireEvent.press(summary);
+    });
+
+    expect(screen.getByTestId('expense-refund-toggle-exp-1').props.accessibilityState?.expanded).toBe(true);
     expect(screen.getByTestId('refund-row-ref-1')).toBeTruthy();
     expect(screen.getByText('Returned shoes')).toBeTruthy();
     expect(screen.getByTestId('refund-date-ref-1')).toBeTruthy();
     expect(screen.getByTestId('refund-amount-ref-1')).toHaveTextContent(/5/);
   });
 
-  it('shows an empty-refunds hint when the expense has no refunds', async () => {
+  it('shows a compact add-refund action instead of an empty hint when the expense has no refunds', async () => {
     setExpenses([MOCK_EXPENSE]);
 
     await act(async () => {
@@ -655,7 +666,9 @@ describe('ExpenseListScreen — refunds', () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
     });
 
-    expect(screen.getByTestId('refunds-empty-exp-1')).toHaveTextContent('LabelNoRefunds');
+    expect(screen.queryByTestId('refunds-empty-exp-1')).toBeNull();
+    expect(screen.queryByText('LabelNoRefunds')).toBeNull();
+    expect(screen.getByTestId('refund-add-exp-1')).toBeTruthy();
   });
 
   it('navigates to the refund form from the add-refund entry point', async () => {
@@ -664,6 +677,9 @@ describe('ExpenseListScreen — refunds', () => {
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expense-refund-toggle-exp-1'));
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('refund-add-exp-1'));
@@ -687,6 +703,9 @@ describe('ExpenseListScreen — refunds', () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
     });
     await act(async () => {
+      fireEvent.press(screen.getByTestId('expense-refund-toggle-exp-1'));
+    });
+    await act(async () => {
       fireEvent.press(screen.getByTestId('refund-edit-ref-1'));
     });
 
@@ -708,6 +727,9 @@ describe('ExpenseListScreen — refunds', () => {
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expense-refund-toggle-exp-1'));
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('refund-delete-ref-1'));
@@ -739,6 +761,9 @@ describe('ExpenseListScreen — refunds', () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
     });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expense-refund-toggle-exp-1'));
+    });
 
     expect(screen.getByTestId('refund-row-ref-1')).toBeTruthy();
     expect(screen.queryByTestId('refund-add-exp-1')).toBeNull();
@@ -759,6 +784,9 @@ describe('ExpenseListScreen — refunds', () => {
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expense-refund-toggle-exp-1'));
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('refund-delete-ref-1'));
@@ -785,6 +813,9 @@ describe('ExpenseListScreen — refunds', () => {
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expense-refund-toggle-exp-1'));
     });
     await act(async () => {
       fireEvent.press(screen.getByTestId('refund-delete-ref-1'));
@@ -829,7 +860,18 @@ describe('ExpenseListScreen — refunds', () => {
       fireEvent.press(screen.getByTestId('expand-exp-1'));
     });
 
+    expect(screen.queryByTestId('refund-row-item-ref')).toBeNull();
+    const summary = screen.getByTestId('item-refund-toggle-item-1');
+    expect(summary).toHaveTextContent('LabelRefundSummarySingle');
+    expect(summary.props.accessibilityState?.expanded).toBe(false);
+    expect(screen.queryByTestId('item-refunded-item-1')).toBeNull();
+
+    await act(async () => {
+      fireEvent.press(summary);
+    });
+
     expect(screen.getByTestId('refund-row-item-ref')).toBeTruthy();
+    expect(screen.getByTestId('item-refund-toggle-item-1').props.accessibilityState?.expanded).toBe(true);
     expect(screen.queryByTestId('refund-add-exp-1')).toBeNull();
     await act(async () => {
       fireEvent.press(screen.getByTestId('item-refund-add-item-1'));
@@ -845,5 +887,74 @@ describe('ExpenseListScreen — refunds', () => {
       refundedAmount: 5,
       expenseDate: '2024-01-15',
     });
+  });
+
+  it('offers a compact add-refund action for an item without refunds and no empty hint', async () => {
+    setExpenses([MOCK_EXPENSE_WITH_ITEMS]);
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+
+    expect(screen.queryByTestId('item-refund-toggle-item-1')).toBeNull();
+    expect(screen.queryByTestId('item-refunds-empty-item-1')).toBeNull();
+    expect(screen.queryByText('LabelNoRefunds')).toBeNull();
+    expect(screen.getByTestId('item-refund-add-item-1')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('item-refund-add-item-1'));
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('RefundForm', {
+      categoryId: 'cat-1',
+      month: '2024-01',
+      expenseId: 'exp-1',
+      expenseItemId: 'item-1',
+      expenseItemName: 'Coffee',
+      expenseAmount: 5,
+      refundedAmount: 0,
+      expenseDate: '2024-01-15',
+    });
+  });
+
+  it('continues the item timeline through an expanded refund block', async () => {
+    const itemRefund = { ...MOCK_REFUND, id: 'item-ref', expenseItemId: 'item-1' };
+    const item: ExpenseItem = {
+      ...MOCK_ITEM,
+      amount: 20,
+      refunds: [itemRefund],
+      refundedAmount: 5,
+      netAmount: 15,
+    };
+    setExpenses([{
+      ...MOCK_EXPENSE,
+      amount: 20,
+      refunds: [itemRefund],
+      refundedAmount: 5,
+      netAmount: 15,
+      items: [item],
+    }]);
+
+    await act(async () => {
+      render(<ExpenseListScreen navigation={mockNavigation} route={mockRoute} />);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('expand-exp-1'));
+    });
+
+    const itemBottom = () => StyleSheet.flatten(
+      screen.getByTestId('item-timeline-bottom-item-1').props.style,
+    ).backgroundColor;
+    expect(itemBottom()).toBe('transparent');
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('item-refund-toggle-item-1'));
+    });
+
+    expect(screen.getByTestId('item-refund-rail-item-1')).toBeTruthy();
+    expect(itemBottom()).not.toBe('transparent');
   });
 });

@@ -74,6 +74,8 @@ export class ListExpensesComponent implements OnInit {
   private breakpointObserver = inject(BreakpointObserver);
 
   private expandedExpenses: Set<string> = new Set<string>();
+  private expandedRefundDetails: Set<string> = new Set<string>();
+  openItemActionsId: string | null = null;
 
   private expenses: BehaviorSubject<ExpenseDto[]> = new BehaviorSubject<ExpenseDto[]>([]);
   expenses$: Observable<ExpenseDto[]> = this.expenses.asObservable();
@@ -205,6 +207,7 @@ export class ListExpensesComponent implements OnInit {
   }
 
   swipeDeleteSubExpense(expense: ExpenseDto, subExpense: ExpenseItemDto): void {
+    this.openItemActionsId = null;
     const currentExpenses = this.expenses.getValue().map(e => {
       if (e.id !== expense.id) return e;
       const updated = Object.assign(new ExpenseDto(), e);
@@ -250,6 +253,8 @@ export class ListExpensesComponent implements OnInit {
   }
 
   toggleExpand(expenseId: string) {
+    this.openItemActionsId = null;
+
     if (this.expandedExpenses.has(expenseId)) {
       this.expandedExpenses.delete(expenseId);
     } else {
@@ -259,6 +264,10 @@ export class ListExpensesComponent implements OnInit {
 
   isExpanded(expenseId: string): boolean {
     return this.expandedExpenses.has(expenseId);
+  }
+
+  toggleItemActions(itemId: string): void {
+    this.openItemActionsId = this.openItemActionsId === itemId ? null : itemId;
   }
 
   startCreateExpense(): void {
@@ -334,6 +343,7 @@ export class ListExpensesComponent implements OnInit {
       return;
     }
 
+    this.openItemActionsId = null;
     this.movingSubExpense = null;
     this.cancelRefundForm();
     this.cancelExpenseForm();
@@ -347,6 +357,7 @@ export class ListExpensesComponent implements OnInit {
       return;
     }
 
+    this.openItemActionsId = null;
     this.cancelExpenseForm();
     this.cancelRefundForm();
     this.creatingSubExpenseParentId = null;
@@ -389,6 +400,7 @@ export class ListExpensesComponent implements OnInit {
     this.creatingRefundParentId = expense.id;
     this.creatingRefundItemId = expenseItem?.id ?? null;
     this.expandedExpenses.add(expense.id);
+    this.expandRefundDetails(expense, expenseItem);
   }
 
   startEditRefund(expense: ExpenseDto, refund: RefundDto, expenseItem: ExpenseItemDto | null = null): void {
@@ -402,6 +414,7 @@ export class ListExpensesComponent implements OnInit {
     this.creatingRefundItemId = null;
     this.editingRefund = { expenseId: expense.id, refundId: refund.id, expenseItemId: expenseItem?.id ?? null };
     this.expandedExpenses.add(expense.id);
+    this.expandRefundDetails(expense, expenseItem);
   }
 
   cancelRefundForm(): void {
@@ -428,6 +441,47 @@ export class ListExpensesComponent implements OnInit {
 
   hasItemRefunds(expenseItem: ExpenseItemDto): boolean {
     return (expenseItem.refunds?.length ?? 0) > 0 || (expenseItem.refundedAmount ?? 0) > 0;
+  }
+
+  isRefundDetailsExpanded(expense: ExpenseDto, expenseItem: ExpenseItemDto | null = null): boolean {
+    if (this.isCreatingRefund(expense, expenseItem) || this.isEditingAnyRefund(expense, expenseItem)) {
+      return true;
+    }
+
+    const hasRefunds = expenseItem ? this.hasItemRefunds(expenseItem) : this.hasRefunds(expense);
+    return hasRefunds && this.expandedRefundDetails.has(this.refundDetailsKey(expense.id, expenseItem?.id ?? null));
+  }
+
+  toggleRefundDetails(expense: ExpenseDto, expenseItem: ExpenseItemDto | null = null): void {
+    const key = this.refundDetailsKey(expense.id, expenseItem?.id ?? null);
+
+    if (!this.expandedRefundDetails.has(key)) {
+      this.expandedRefundDetails.add(key);
+      return;
+    }
+
+    if (this.isCreatingRefund(expense, expenseItem) || this.isEditingAnyRefund(expense, expenseItem)) {
+      return;
+    }
+
+    this.expandedRefundDetails.delete(key);
+  }
+
+  getRefundSummaryKey(refunds: RefundDto[] | undefined): string {
+    return (refunds?.length ?? 0) === 1 ? 'RefundSummarySingle' : 'RefundSummaryPlural';
+  }
+
+  private refundDetailsKey(expenseId: string, expenseItemId: string | null): string {
+    return `${expenseId}:${expenseItemId ?? 'direct'}`;
+  }
+
+  private isEditingAnyRefund(expense: ExpenseDto, expenseItem: ExpenseItemDto | null = null): boolean {
+    const refunds = (expenseItem ? expenseItem.refunds : expense.refunds) ?? [];
+    return refunds.some(refund => this.isEditingRefund(expense, refund, expenseItem));
+  }
+
+  private expandRefundDetails(expense: ExpenseDto, expenseItem: ExpenseItemDto | null): void {
+    this.expandedRefundDetails.add(this.refundDetailsKey(expense.id, expenseItem?.id ?? null));
   }
 
   swipeDeleteRefund(expense: ExpenseDto, refund: RefundDto): void {

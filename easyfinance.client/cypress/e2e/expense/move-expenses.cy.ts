@@ -197,9 +197,10 @@ describe('EconoFlow - move expense and item tests', () => {
           ensureExpenseExpanded(sourceExpenseName);
 
           cy.contains('.name-sub', itemName)
-            .closest('.d-flex')
+            .closest('.item-summary-group')
             .within(() => {
-              cy.get('button[name=move-sub]').click();
+              cy.get('[data-testid^="item-actions-toggle-"]').click();
+              cy.get('.item-actions-panel button[name=move-sub]').click();
             });
 
           selectMatOption('expenseId', targetExpenseName);
@@ -247,9 +248,10 @@ describe('EconoFlow - move expense and item tests', () => {
             ensureExpenseExpanded(sourceExpenseName);
 
             cy.contains('.name-sub', itemName)
-              .closest('.d-flex')
+              .closest('.item-summary-group')
               .within(() => {
-                cy.get('button[name=move-sub]').click();
+                cy.get('[data-testid^="item-actions-toggle-"]').click();
+                cy.get('.item-actions-panel button[name=move-sub]').click();
               });
 
             selectMatOption('categoryId', targetCategoryName);
@@ -307,9 +309,10 @@ describe('EconoFlow - move expense and item tests', () => {
             ensureExpenseExpanded(sourceExpenseName);
 
             cy.contains('.name-sub', itemName)
-              .closest('.d-flex')
+              .closest('.item-summary-group')
               .within(() => {
-                cy.get('button[name=move-sub]').click();
+                cy.get('[data-testid^="item-actions-toggle-"]').click();
+                cy.get('.item-actions-panel button[name=move-sub]').click();
               });
 
             selectMatOption('expenseId', validTargetExpenseName);

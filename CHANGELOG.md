@@ -10,6 +10,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-21
+
+### Changed
+
+- **Expenses (#1175):** itemised expenses now show each item's net amount first, with a compact refund summary that expands its refund rows. Items without refunds use a small Add refund action instead of an empty-refund message, direct refunds follow the same pattern, and the mobile timeline continues through expanded refund rows. Web item actions now open from one actions control per item.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

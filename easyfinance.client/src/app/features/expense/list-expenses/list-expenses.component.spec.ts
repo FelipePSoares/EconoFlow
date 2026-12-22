@@ -168,7 +168,13 @@ describe('ListExpensesComponent', () => {
     const translateService = TestBed.inject(TranslateService);
     translateService.setTranslation('en', {
       RefundedSummary: 'Refunded {{refunded}} - Net {{net}}',
-      ButtonDelete: 'Delete'
+      RefundSummarySingle: '1 refund · {{amount}} back',
+      RefundSummaryPlural: '{{count}} refunds · {{amount}} back',
+      ButtonDelete: 'Delete',
+      ButtonMove: 'Move',
+      ButtonEditItem: 'Edit',
+      ButtonAddRefund: 'Add refund',
+      Actions: 'Actions'
     });
     translateService.use('en');
 
@@ -313,6 +319,9 @@ describe('ListExpensesComponent', () => {
   });
 
   describe('refunds', () => {
+    const byTestId = (id: string): HTMLElement | null =>
+      fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
+
     it('should render a refunded indicator with the refunded and net amounts', () => {
       const refund = makeRefund({ amount: 30 });
       const expense = makeExpense({ amount: 100, refunds: [refund], refundedAmount: 30, netAmount: 70 });
@@ -356,12 +365,17 @@ describe('ListExpensesComponent', () => {
       component.toggleExpand(expense.id);
       fixture.detectChanges();
 
-      const byTestId = (id: string): HTMLElement | null =>
-        fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
       expect(byTestId('expense-refunds-section')).toBeNull();
-      expect(byTestId('add-item-refund-button')).not.toBeNull();
+      expect(byTestId('item-refund-toggle-item-1')).not.toBeNull();
+      expect(byTestId('item-refund-row')).toBeNull();
 
-      byTestId('add-item-refund-button')?.click();
+      byTestId('item-refund-toggle-item-1')?.click();
+      fixture.detectChanges();
+
+      expect(byTestId('item-refund-row')).not.toBeNull();
+      expect(byTestId('item-refund-add-item-1')).not.toBeNull();
+
+      byTestId('item-refund-add-item-1')?.click();
       fixture.detectChanges();
 
       expect(component.isCreatingRefund(expense, item)).toBeTrue();
@@ -382,8 +396,15 @@ describe('ListExpensesComponent', () => {
 
       expect(component.canManageRefunds()).toBeFalse();
       expect(fixture.nativeElement.querySelector('[data-testid="add-refund-action"]')).toBeNull();
-      expect(fixture.nativeElement.querySelector('[data-testid="add-refund-button"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="expense-refund-add-expense-1"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="expense-refund-row"]')).toBeNull();
+
+      byTestId('expense-refund-toggle-expense-1')?.click();
+      fixture.detectChanges();
+
+      expect(byTestId('expense-refund-row')).not.toBeNull();
       expect(fixture.nativeElement.querySelector('[data-testid="edit-refund-button"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="expense-refund-add-expense-1"]')).toBeNull();
     });
 
     it('should render the refunds of an expanded expense with name, date and amount', () => {
@@ -392,11 +413,86 @@ describe('ListExpensesComponent', () => {
       (component as any).expenses.next([expense]);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
+      expect(byTestId('expense-refund-row')).toBeNull();
+
+      byTestId('expense-refund-toggle-expense-1')?.click();
+      fixture.detectChanges();
 
       const row = fixture.nativeElement.querySelector('[data-testid="expense-refund-row"]');
       expect(row).not.toBeNull();
       expect(row.textContent).toContain('Returned shoes');
       expect(row.textContent).toContain('30');
+    });
+
+    it('should keep item refunds collapsed behind a refund summary chip and toggle them', () => {
+      const refund = makeRefund({ expenseItemId: 'item-1' });
+      const item = makeItem({ amount: 60, refunds: [refund], refundedAmount: 30, netAmount: 30 });
+      const expense = makeExpense({ amount: 60, items: [item], refunds: [refund], refundedAmount: 30, netAmount: 30 });
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      expect(byTestId('item-net-amount-item-1')?.textContent).toContain('30');
+      expect(byTestId('item-gross-amount-item-1')?.textContent).toContain('60');
+      expect(byTestId('item-refunded-flag')).toBeNull();
+      expect(byTestId('item-refund-row')).toBeNull();
+
+      const toggle = byTestId('item-refund-toggle-item-1');
+      expect(toggle).not.toBeNull();
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle?.textContent).toContain('1 refund');
+      expect(toggle?.textContent).toContain('30');
+
+      toggle?.click();
+      fixture.detectChanges();
+
+      expect(byTestId('item-refund-toggle-item-1')?.getAttribute('aria-expanded')).toBe('true');
+      expect(byTestId('item-refund-row')).not.toBeNull();
+
+      byTestId('item-refund-toggle-item-1')?.click();
+      fixture.detectChanges();
+
+      expect(byTestId('item-refund-toggle-item-1')?.getAttribute('aria-expanded')).toBe('false');
+      expect(byTestId('item-refund-row')).toBeNull();
+    });
+
+    it('should show a compact add-refund action for an unreimbursed item with no empty block', () => {
+      const item = makeItem({ amount: 20, refunds: [], refundedAmount: 0, netAmount: 20 });
+      const expense = makeExpense({ amount: 20, items: [item], refunds: [], refundedAmount: 0, netAmount: 20 });
+      (component as any).expenses.next([expense]);
+      fixture.detectChanges();
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      expect(byTestId('item-refund-add-item-1')).not.toBeNull();
+      expect(byTestId('item-refunds-section-item-1')).toBeNull();
+      expect(byTestId('item-refunds-empty-item-1')).toBeNull();
+
+      byTestId('item-refund-add-item-1')?.click();
+      fixture.detectChanges();
+
+      expect(component.isCreatingRefund(expense, item)).toBeTrue();
+      expect(fixture.nativeElement.querySelector('app-refund')).not.toBeNull();
+    });
+
+    it('should keep direct refunds collapsed until the expense refund summary is expanded', () => {
+      const refund = makeRefund({ name: 'Returned shoes', amount: 30 });
+      const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
+      (component as any).expenses.next([expense]);
+      component.toggleExpand(expense.id);
+      fixture.detectChanges();
+
+      const toggle = byTestId('expense-refund-toggle-expense-1');
+      expect(toggle).not.toBeNull();
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      expect(byTestId('expense-refund-row')).toBeNull();
+
+      toggle?.click();
+      fixture.detectChanges();
+
+      expect(byTestId('expense-refund-toggle-expense-1')?.getAttribute('aria-expanded')).toBe('true');
+      expect(byTestId('expense-refund-row')).not.toBeNull();
     });
 
     it('should open the inline refund form from the add refund action', () => {
@@ -502,6 +598,11 @@ describe('ListExpensesComponent', () => {
 
     function query(testId: string): HTMLElement | null {
       return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+    }
+
+    function openItemActions(): void {
+      query('item-actions-toggle-item-1')?.click();
+      fixture.detectChanges();
     }
 
     it('should observe the 720px breakpoint on init', () => {
@@ -613,6 +714,9 @@ describe('ListExpensesComponent', () => {
       renderExpenses(expense);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
+      query('item-refund-toggle-item-1')?.click();
+      fixture.detectChanges();
+      openItemActions();
 
       expect(query('delete-sub-expense-button')).not.toBeNull();
       expect(query('delete-item-refund-button')).not.toBeNull();
@@ -626,6 +730,7 @@ describe('ListExpensesComponent', () => {
       renderExpenses(expense);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
+      openItemActions();
 
       query('delete-sub-expense-button')?.click();
       fixture.detectChanges();
@@ -639,6 +744,8 @@ describe('ListExpensesComponent', () => {
       const expense = makeExpense({ refunds: [refund], refundedAmount: 30, netAmount: 70 });
       renderExpenses(expense);
       component.toggleExpand(expense.id);
+      fixture.detectChanges();
+      query('expense-refund-toggle-expense-1')?.click();
       fixture.detectChanges();
 
       query('delete-refund-button')?.click();
@@ -662,6 +769,9 @@ describe('ListExpensesComponent', () => {
       renderExpenses(expense);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
+      query('item-refund-toggle-item-1')?.click();
+      fixture.detectChanges();
+      openItemActions();
 
       expect(query('delete-sub-expense-button')).toBeNull();
       expect(query('delete-item-refund-button')).toBeNull();
@@ -680,11 +790,35 @@ describe('ListExpensesComponent', () => {
       renderExpenses(expense);
       component.toggleExpand(expense.id);
       fixture.detectChanges();
+      query('item-refund-toggle-item-1')?.click();
+      fixture.detectChanges();
+      openItemActions();
 
       expect(query('delete-expense-button')).toBeNull();
       expect(query('delete-sub-expense-button')).toBeNull();
       expect(query('delete-item-refund-button')).toBeNull();
       expect(swipeRows().every(row => row.disabled)).toBeTrue();
+    });
+
+    it('keeps item actions in a single inline panel', () => {
+      renderExpenses(makeExpense({ items: [makeItem()] }));
+      component.toggleExpand('expense-1');
+      fixture.detectChanges();
+
+      const toggle = query('item-actions-toggle-item-1');
+      expect(toggle).not.toBeNull();
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      openItemActions();
+
+      expect(query('item-actions-panel-item-1')).not.toBeNull();
+      expect(query('item-actions-toggle-item-1')?.getAttribute('aria-expanded')).toBe('true');
+      expect(query('item-actions-panel-item-1')?.querySelector('button[name="edit-sub"]')).not.toBeNull();
+      expect(query('item-actions-panel-item-1')?.querySelector('button[name="move-sub"]')).not.toBeNull();
+      expect(query('item-actions-panel-item-1')?.querySelector('button[name="delete-sub"]')).not.toBeNull();
+
+      openItemActions();
+      expect(query('item-actions-panel-item-1')).toBeNull();
+      expect(query('item-actions-toggle-item-1')?.getAttribute('aria-expanded')).toBe('false');
     });
   });
 });

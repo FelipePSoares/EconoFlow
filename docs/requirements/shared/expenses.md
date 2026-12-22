@@ -11,8 +11,9 @@ An **Expense** belongs to a Category and records actual or planned spending.
 ## CRUD
 - Users shall create, read, update (JSON Patch), and delete expenses.
 - In the web expense list, viewports wider than 720px show an explicit delete button
-  next to the row actions for expenses, expense items and refunds and disable
-  swipe-to-delete; at 720px or narrower, swipe-to-delete remains the delete action.
+  for expenses, expense items and refunds and disable swipe-to-delete; at 720px or
+  narrower, swipe-to-delete remains the delete action. Item edit, move and wide-screen
+  delete actions stay available from one actions control.
 - Required fields: `Name`, `Date`, `Amount` (or computed from items), `Budget`.
 - `Date` must not be more than 5 years in the past.
 - An expense with a future `Date` and `Amount > 0` shall be rejected (planned expenses must have amount = 0 until the date passes).
@@ -51,3 +52,5 @@ An **Expense** belongs to a Category and records actual or planned spending.
 - An expense that already had a value and becomes itemised creates an item carrying that previous value. Existing direct refunds are reattached to that generated item in the same transaction, including soft-deleted refunds. The same conversion applies when a moved or restored item becomes the expense's first item.
 - Refunds support no attachments in v1. Refunds of incomes are out of scope.
 - Refund permissions match expenses: reading requires `Viewer`, writing requires `Manager` or `Admin`.
+- In the expense list, an item with refunds shows its net amount as the primary figure, its gross amount struck through, and a compact refund summary. Refund rows are collapsed by default and the summary control expands or collapses that item's rows. Refunds remain visually nested under their item, are labelled as refunds, and on mobile the item timeline continues through the expanded block and on to the next item.
+- An item without refunds offers a compact Add refund action instead of an empty-refund message. Expenses without items use the same summary-first pattern for their direct refunds.
