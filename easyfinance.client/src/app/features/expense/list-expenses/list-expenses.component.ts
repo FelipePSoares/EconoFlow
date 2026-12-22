@@ -5,7 +5,6 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { DateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatCardModule } from '@angular/material/card';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router, UrlSegment } from '@angular/router';
 import { TranslateService, TranslateDirective, TranslatePipe } from '@ngx-translate/core';
@@ -50,7 +49,6 @@ const WIDE_SCREEN_MEDIA_QUERY = '(min-width: 720.01px)';
     AddRefundComponent,
     SwipeDeleteRowComponent,
     MatCardModule,
-    MatMenuModule,
     TranslateDirective,
     TranslatePipe
   ],
@@ -77,6 +75,7 @@ export class ListExpensesComponent implements OnInit {
 
   private expandedExpenses: Set<string> = new Set<string>();
   private expandedRefundDetails: Set<string> = new Set<string>();
+  openItemActionsId: string | null = null;
 
   private expenses: BehaviorSubject<ExpenseDto[]> = new BehaviorSubject<ExpenseDto[]>([]);
   expenses$: Observable<ExpenseDto[]> = this.expenses.asObservable();
@@ -208,6 +207,7 @@ export class ListExpensesComponent implements OnInit {
   }
 
   swipeDeleteSubExpense(expense: ExpenseDto, subExpense: ExpenseItemDto): void {
+    this.openItemActionsId = null;
     const currentExpenses = this.expenses.getValue().map(e => {
       if (e.id !== expense.id) return e;
       const updated = Object.assign(new ExpenseDto(), e);
@@ -253,6 +253,8 @@ export class ListExpensesComponent implements OnInit {
   }
 
   toggleExpand(expenseId: string) {
+    this.openItemActionsId = null;
+
     if (this.expandedExpenses.has(expenseId)) {
       this.expandedExpenses.delete(expenseId);
     } else {
@@ -262,6 +264,10 @@ export class ListExpensesComponent implements OnInit {
 
   isExpanded(expenseId: string): boolean {
     return this.expandedExpenses.has(expenseId);
+  }
+
+  toggleItemActions(itemId: string): void {
+    this.openItemActionsId = this.openItemActionsId === itemId ? null : itemId;
   }
 
   startCreateExpense(): void {
@@ -337,6 +343,7 @@ export class ListExpensesComponent implements OnInit {
       return;
     }
 
+    this.openItemActionsId = null;
     this.movingSubExpense = null;
     this.cancelRefundForm();
     this.cancelExpenseForm();
@@ -350,6 +357,7 @@ export class ListExpensesComponent implements OnInit {
       return;
     }
 
+    this.openItemActionsId = null;
     this.cancelExpenseForm();
     this.cancelRefundForm();
     this.creatingSubExpenseParentId = null;

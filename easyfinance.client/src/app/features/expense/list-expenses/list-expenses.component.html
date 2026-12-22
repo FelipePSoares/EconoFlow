@@ -156,6 +156,7 @@
                           [disabled]="!canAddOrEdit() || isArchived || isWideScreen"
                           actionIcon="trash"
                           (actionTriggered)="swipeDeleteSubExpense(expense, subExpense)">
+                          <div class="item-summary-group">
                           <div class="item-summary-row">
                             <div class="item-summary-main">
                               @if (subExpense.name && subExpense.name.trim()) {
@@ -237,37 +238,41 @@
                                 <button
                                   type="button"
                                   class="btn btn-outline-secondary btn-sm item-actions-toggle"
-                                  [matMenuTriggerFor]="itemActionsMenu"
-                                  aria-haspopup="menu"
+                                  [attr.aria-expanded]="openItemActionsId === subExpense.id"
+                                  [attr.aria-controls]="'item-actions-panel-' + subExpense.id"
                                   [attr.aria-label]="('Actions' | translate) + ': ' + (subExpense.name || ('PlaceholderItemWithoutName' | translate))"
-                                  [attr.data-testid]="'item-actions-toggle-' + subExpense.id">
+                                  [attr.data-testid]="'item-actions-toggle-' + subExpense.id"
+                                  (click)="toggleItemActions(subExpense.id)">
                                   <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                                 </button>
-                                <mat-menu #itemActionsMenu="matMenu" [xPosition]="'before'" [yPosition]="'above'">
-                                  <button type="button" name="edit-sub" mat-menu-item (click)="startEditSubExpense(expense, subExpense)">
-                                    <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>
-                                    {{ 'ButtonEditItem' | translate }}
-                                  </button>
-                                  <button type="button" name="move-sub" mat-menu-item (click)="startMoveSubExpense(expense, subExpense)">
-                                    <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>
-                                    {{ 'ButtonMove' | translate }}
-                                  </button>
-                                  @if (isWideScreen && !isArchived) {
-                                    <button
-                                      type="button"
-                                      name="delete-sub"
-                                      mat-menu-item
-                                      class="text-danger"
-                                      data-testid="delete-sub-expense-button"
-                                      [attr.aria-label]="'ButtonDelete' | translate"
-                                      (click)="swipeDeleteSubExpense(expense, subExpense)">
-                                      <i class="bi bi-trash me-2" aria-hidden="true"></i>
-                                      {{ 'ButtonDelete' | translate }}
-                                    </button>
-                                  }
-                                </mat-menu>
                               </div>
                             }
+                          </div>
+
+                          @if (canAddOrEdit() && openItemActionsId === subExpense.id) {
+                            <div class="item-actions-panel" [attr.id]="'item-actions-panel-' + subExpense.id" [attr.data-testid]="'item-actions-panel-' + subExpense.id">
+                              <button type="button" name="edit-sub" class="btn btn-sm btn-outline-secondary" (click)="startEditSubExpense(expense, subExpense)">
+                                <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>
+                                {{ 'ButtonEditItem' | translate }}
+                              </button>
+                              <button type="button" name="move-sub" class="btn btn-sm btn-outline-secondary" (click)="startMoveSubExpense(expense, subExpense)">
+                                <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>
+                                {{ 'ButtonMove' | translate }}
+                              </button>
+                              @if (isWideScreen && !isArchived) {
+                                <button
+                                  type="button"
+                                  name="delete-sub"
+                                  class="btn btn-sm btn-outline-danger"
+                                  data-testid="delete-sub-expense-button"
+                                  [attr.aria-label]="'ButtonDelete' | translate"
+                                  (click)="swipeDeleteSubExpense(expense, subExpense)">
+                                  <i class="bi bi-trash me-2" aria-hidden="true"></i>
+                                  {{ 'ButtonDelete' | translate }}
+                                </button>
+                              }
+                            </div>
+                          }
                           </div>
                         </app-swipe-delete-row>
                       }

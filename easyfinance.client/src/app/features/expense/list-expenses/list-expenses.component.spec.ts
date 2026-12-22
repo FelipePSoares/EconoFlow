@@ -4,7 +4,6 @@ import { NavigationEnd, Router } from '@angular/router';
 import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
-import { MatMenu } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
@@ -184,10 +183,6 @@ describe('ListExpensesComponent', () => {
     component.projectId = 'project-1';
     component.categoryId = 'cat-1';
     fixture.detectChanges();
-  });
-
-  afterEach(() => {
-    document.querySelectorAll('.cdk-overlay-container').forEach(element => element.remove());
   });
 
   it('should load expenses on init', () => {
@@ -610,10 +605,6 @@ describe('ListExpensesComponent', () => {
       fixture.detectChanges();
     }
 
-    function overlayQuery(testId: string): HTMLElement | null {
-      return document.querySelector(`[data-testid="${testId}"]`);
-    }
-
     it('should observe the 720px breakpoint on init', () => {
       expect(breakpointObserverMock.observe).toHaveBeenCalledWith('(min-width: 720.01px)');
     });
@@ -727,7 +718,7 @@ describe('ListExpensesComponent', () => {
       fixture.detectChanges();
       openItemActions();
 
-      expect(overlayQuery('delete-sub-expense-button')).not.toBeNull();
+      expect(query('delete-sub-expense-button')).not.toBeNull();
       expect(query('delete-item-refund-button')).not.toBeNull();
       expect(swipeRows().length).toBe(3);
       expect(swipeRows().every(row => row.disabled)).toBeTrue();
@@ -741,7 +732,7 @@ describe('ListExpensesComponent', () => {
       fixture.detectChanges();
       openItemActions();
 
-      overlayQuery('delete-sub-expense-button')?.click();
+      query('delete-sub-expense-button')?.click();
       fixture.detectChanges();
 
       expect(expenseServiceMock.removeItem).toHaveBeenCalledWith('project-1', 'cat-1', 'expense-1', 'item-1');
@@ -783,7 +774,6 @@ describe('ListExpensesComponent', () => {
       openItemActions();
 
       expect(query('delete-sub-expense-button')).toBeNull();
-      expect(overlayQuery('delete-sub-expense-button')).toBeNull();
       expect(query('delete-item-refund-button')).toBeNull();
       expect(swipeRows().length).toBe(3);
       expect(swipeRows().every(row => row.disabled)).toBeFalse();
@@ -806,27 +796,29 @@ describe('ListExpensesComponent', () => {
 
       expect(query('delete-expense-button')).toBeNull();
       expect(query('delete-sub-expense-button')).toBeNull();
-      expect(overlayQuery('delete-sub-expense-button')).toBeNull();
       expect(query('delete-item-refund-button')).toBeNull();
       expect(swipeRows().every(row => row.disabled)).toBeTrue();
     });
 
-    it('keeps item actions in a single menu overlay', () => {
+    it('keeps item actions in a single inline panel', () => {
       renderExpenses(makeExpense({ items: [makeItem()] }));
       component.toggleExpand('expense-1');
       fixture.detectChanges();
 
       const toggle = query('item-actions-toggle-item-1');
       expect(toggle).not.toBeNull();
-      expect(toggle?.getAttribute('aria-haspopup')).toBe('menu');
-      const menus = fixture.debugElement.queryAll(By.directive(MatMenu));
-      expect(menus.length).toBe(1);
-      expect((menus[0].componentInstance as MatMenu).yPosition).toBe('above');
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
       openItemActions();
 
-      expect(document.querySelector('button[name="edit-sub"]')).not.toBeNull();
-      expect(document.querySelector('button[name="move-sub"]')).not.toBeNull();
-      expect(document.querySelector('button[name="delete-sub"]')).not.toBeNull();
+      expect(query('item-actions-panel-item-1')).not.toBeNull();
+      expect(query('item-actions-toggle-item-1')?.getAttribute('aria-expanded')).toBe('true');
+      expect(query('item-actions-panel-item-1')?.querySelector('button[name="edit-sub"]')).not.toBeNull();
+      expect(query('item-actions-panel-item-1')?.querySelector('button[name="move-sub"]')).not.toBeNull();
+      expect(query('item-actions-panel-item-1')?.querySelector('button[name="delete-sub"]')).not.toBeNull();
+
+      openItemActions();
+      expect(query('item-actions-panel-item-1')).toBeNull();
+      expect(query('item-actions-toggle-item-1')?.getAttribute('aria-expanded')).toBe('false');
     });
   });
 });

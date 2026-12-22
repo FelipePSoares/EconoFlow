@@ -142,7 +142,7 @@ describe('EconoFlow - expense item list Tests', () => {
     return cy
       .get(`[data-testid="item-actions-toggle-${itemId}"]`)
       .click()
-      .then(() => cy.get('.cdk-overlay-container button[name=edit-sub]').click())
+      .then(() => cy.get('.item-actions-panel button[name=edit-sub]').click())
       .then(() => cy.get('app-expense-item form').should('have.length', 1))
       .then(() => {
         cy.get('input[formControlName=name]')

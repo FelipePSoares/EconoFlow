@@ -197,10 +197,11 @@ describe('EconoFlow - move expense and item tests', () => {
           ensureExpenseExpanded(sourceExpenseName);
 
           cy.contains('.name-sub', itemName)
-            .closest('.item-summary-row')
-            .find('[data-testid^="item-actions-toggle-"]')
-            .click();
-          cy.get('.cdk-overlay-container button[name=move-sub]').click();
+            .closest('.item-summary-group')
+            .within(() => {
+              cy.get('[data-testid^="item-actions-toggle-"]').click();
+              cy.get('.item-actions-panel button[name=move-sub]').click();
+            });
 
           selectMatOption('expenseId', targetExpenseName);
           cy.get('app-expense-item form button[type=submit]').click();
@@ -247,10 +248,11 @@ describe('EconoFlow - move expense and item tests', () => {
             ensureExpenseExpanded(sourceExpenseName);
 
             cy.contains('.name-sub', itemName)
-              .closest('.item-summary-row')
-              .find('[data-testid^="item-actions-toggle-"]')
-              .click();
-            cy.get('.cdk-overlay-container button[name=move-sub]').click();
+              .closest('.item-summary-group')
+              .within(() => {
+                cy.get('[data-testid^="item-actions-toggle-"]').click();
+                cy.get('.item-actions-panel button[name=move-sub]').click();
+              });
 
             selectMatOption('categoryId', targetCategoryName);
             cy.wait('@getExpenses');
@@ -307,10 +309,11 @@ describe('EconoFlow - move expense and item tests', () => {
             ensureExpenseExpanded(sourceExpenseName);
 
             cy.contains('.name-sub', itemName)
-              .closest('.item-summary-row')
-              .find('[data-testid^="item-actions-toggle-"]')
-              .click();
-            cy.get('.cdk-overlay-container button[name=move-sub]').click();
+              .closest('.item-summary-group')
+              .within(() => {
+                cy.get('[data-testid^="item-actions-toggle-"]').click();
+                cy.get('.item-actions-panel button[name=move-sub]').click();
+              });
 
             selectMatOption('expenseId', validTargetExpenseName);
 

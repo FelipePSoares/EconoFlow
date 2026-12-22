@@ -13,7 +13,7 @@ An **Expense** belongs to a Category and records actual or planned spending.
 - In the web expense list, viewports wider than 720px show an explicit delete button
   for expenses, expense items and refunds and disable swipe-to-delete; at 720px or
   narrower, swipe-to-delete remains the delete action. Item edit, move and wide-screen
-  delete actions stay available from one actions menu.
+  delete actions stay available from one actions control.
 - Required fields: `Name`, `Date`, `Amount` (or computed from items), `Budget`.
 - `Date` must not be more than 5 years in the past.
 - An expense with a future `Date` and `Amount > 0` shall be rejected (planned expenses must have amount = 0 until the date passes).
