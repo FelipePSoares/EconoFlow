@@ -243,7 +243,7 @@
                                   [attr.data-testid]="'item-actions-toggle-' + subExpense.id">
                                   <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                                 </button>
-                                <mat-menu #itemActionsMenu="matMenu" xPosition="before" yPosition="above">
+                                <mat-menu #itemActionsMenu="matMenu" [xPosition]="'before'" [yPosition]="'above'">
                                   <button type="button" name="edit-sub" mat-menu-item (click)="startEditSubExpense(expense, subExpense)">
                                     <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>
                                     {{ 'ButtonEditItem' | translate }}

@@ -4,6 +4,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
+import { MatMenu } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
@@ -818,6 +819,9 @@ describe('ListExpensesComponent', () => {
       const toggle = query('item-actions-toggle-item-1');
       expect(toggle).not.toBeNull();
       expect(toggle?.getAttribute('aria-haspopup')).toBe('menu');
+      const menus = fixture.debugElement.queryAll(By.directive(MatMenu));
+      expect(menus.length).toBe(1);
+      expect((menus[0].componentInstance as MatMenu).yPosition).toBe('above');
       openItemActions();
 
       expect(document.querySelector('button[name="edit-sub"]')).not.toBeNull();
