@@ -27,17 +27,26 @@ public class SecurityPolicyOptionsFactoryTests
     }
 
     [Fact]
-    public void Create_ShouldAllowBrowserTrustedTypesReportingEndpoint()
+    public void Create_ShouldOnlyUseValidConnectSrcSources()
     {
-        // Browsers POST Trusted Types violation reports to a fixed endpoint
-        // (`trusted-types-report-to` on the policy). The SPA reads it back at
-        // /api/csp-report, so connect-src has to admit that same-origin path or
-        // every report is silently blocked by the very policy it describes.
+        // Same-origin CSP reporting endpoints are covered by 'self'. A bare path
+        // expression is not a valid CSP source and browsers drop it with a console
+        // error, so connect-src must contain only valid source expressions.
         var environment = Mock.Of<IWebHostEnvironment>();
 
         var options = SecurityPolicyOptionsFactory.Create(environment);
 
-        options.CspValue.Should().Contain("connect-src 'self' /api/csp-report");
+        var connectSrc = options.CspValue
+            .Split(';')
+            .Select(directive => directive.Trim())
+            .Single(directive => directive.StartsWith("connect-src "));
+
+        connectSrc.Should().Contain("'self'");
+        connectSrc
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Skip(1)
+            .Should()
+            .NotContain(source => source.StartsWith('/'));
     }
 
     [Fact]

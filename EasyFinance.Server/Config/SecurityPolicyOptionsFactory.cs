@@ -18,10 +18,9 @@ public static class SecurityPolicyOptionsFactory
     /// nonce placeholder is replaced by the middleware with a per-request value.
     /// </summary>
     /// <remarks>
-    /// <c>connect-src</c> admits <c>/api/csp-report</c> explicitly because browsers POST
-    /// Trusted Types violation reports to that endpoint and the fetch is itself subject
-    /// to this policy. Without the entry, every report is blocked by the policy it
-    /// describes.
+    /// Same-origin report endpoints such as <c>/api/csp-report</c> are covered by
+    /// <c>'self'</c>. Do not add bare paths to a CSP source list: they are not valid
+    /// source expressions and browsers ignore them with a console error.
     /// </remarks>
     public const string CspValue =
         "default-src 'self'; " +
@@ -29,7 +28,7 @@ public static class SecurityPolicyOptionsFactory
         "style-src 'self' https://fonts.googleapis.com 'nonce-{{nonce}}'; " +
         "font-src 'self' https://fonts.gstatic.com; " +
         "img-src 'self' data:; " +
-        "connect-src 'self' /api/csp-report https://econoflow.pt; " +
+        "connect-src 'self' https://econoflow.pt; " +
         "frame-src https://challenges.cloudflare.com; " +
         "frame-ancestors 'none'; " +
         "object-src 'none'; " +
