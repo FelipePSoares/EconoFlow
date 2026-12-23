@@ -37,7 +37,7 @@
     "react": "19.3.1",
     "react-hook-form": "^7.92.0",
     "react-i18next": "^17.0.8",
-    "react-native": "0.88.1",
+    "react-native": "0.89.1",
     "react-native-paper": "^5.15.5",
     "react-native-qrcode-svg": "^6.3.56",
     "react-native-safe-area-context": "~5.11.1",
